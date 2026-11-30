@@ -37,6 +37,10 @@ public class SecurityConfig {
                                 "/error",
                                 "/actuator/health",
                                 "/api/auth/**",
+                                // Admin login steps, before the admin has a token
+                                "/api/admin/auth/login",
+                                "/api/admin/auth/mfa",
+                                "/api/admin/auth/mfa/resend",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"

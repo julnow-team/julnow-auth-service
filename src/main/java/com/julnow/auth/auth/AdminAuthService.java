@@ -1,0 +1,98 @@
+package com.julnow.auth.auth;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.Optional;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.julnow.auth.auth.dto.AdminLoginRequest;
+import com.julnow.auth.auth.dto.AdminResponse;
+import com.julnow.auth.auth.dto.MfaChallengeResponse;
+import com.julnow.auth.auth.dto.MfaRequest;
+import com.julnow.auth.auth.dto.MfaResendResponse;
+import com.julnow.auth.auth.dto.MfaResponse;
+import com.julnow.auth.common.ApiException;
+import com.julnow.auth.security.JwtService;
+import com.julnow.auth.user.User;
+import com.julnow.auth.user.UserRepository;
+import com.julnow.auth.user.UserStatus;
+
+@Service
+public class AdminAuthService {
+
+    // BCrypt only reads the first 72 bytes, a longer password is never right
+    private static final int MAX_PASSWORD_BYTES = 72;
+
+    private final UserRepository userRepository;
+    private final OtpService otpService;
+    private final JwtService jwtService;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+    // Compared when the login is not found, so the answer takes the same time
+    private final String dummyHash;
+
+    public AdminAuthService(UserRepository userRepository, OtpService otpService, JwtService jwtService,
+                            PasswordEncoder passwordEncoder, Clock clock) {
+        this.userRepository = userRepository;
+        this.otpService = otpService;
+        this.jwtService = jwtService;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+        this.dummyHash = passwordEncoder.encode("dummy-password-for-unknown-login");
+    }
+
+    @Transactional
+    public MfaChallengeResponse login(AdminLoginRequest request) {
+        Optional<User> found = userRepository.findByLogin(request.login().trim());
+        String hash = found.map(User::getPasswordHash).orElse(dummyHash);
+        boolean passwordOk = passwordMatches(request.password(), hash);
+
+        if (found.isEmpty() || !passwordOk) {
+            throw loginInvalid();
+        }
+        User user = found.get();
+        if (!user.isAdmin() || user.getStatus() == UserStatus.DELETED) {
+            throw loginInvalid();
+        }
+        AdminAccountCheck.checkActive(user, clock.instant());
+
+        String mfaToken = otpService.startAdminMfa(user);
+        return new MfaChallengeResponse(mfaToken, OtpService.CODE_TTL.toSeconds(),
+                OtpService.RESEND_AFTER.toSeconds());
+    }
+
+    // noRollbackFor: the used code and the wrong tries must be saved even when an error is sent
+    @Transactional(noRollbackFor = ApiException.class)
+    public MfaResponse verifyMfa(MfaRequest request) {
+        User user = otpService.verifyAdminMfa(request.mfaToken(), request.code());
+
+        // The account may have changed after the password step
+        AdminAccountCheck.checkActive(user, clock.instant());
+
+        user.markLoggedIn(clock.instant());
+        String accessToken = jwtService.issueAdminAccessToken(user.getId(), user.getAdminRole().getCode(),
+                user.getAdminRole().getPermissions());
+        return new MfaResponse(accessToken, AdminResponse.from(user));
+    }
+
+    public MfaResendResponse resendMfa(String mfaToken) {
+        otpService.resendAdminMfa(mfaToken);
+        return new MfaResendResponse(OtpService.CODE_TTL.toSeconds(), OtpService.RESEND_AFTER.toSeconds());
+    }
+
+    private boolean passwordMatches(String password, String hash) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            passwordEncoder.matches("", hash);
+            return false;
+        }
+        return passwordEncoder.matches(password, hash);
+    }
+
+    private static ApiException loginInvalid() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_INVALID", "Wrong login or password");
+    }
+}
