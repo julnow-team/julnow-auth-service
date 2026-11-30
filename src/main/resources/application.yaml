@@ -18,6 +18,12 @@ spring:
   flyway:
     enabled: true
 
+julnow:
+  jwt:
+    # No default. The service does not start without it (dev profile has its own)
+    secret: ${JWT_SECRET}
+    access-expiry-minutes: 60
+
 management:
   endpoints:
     web:
