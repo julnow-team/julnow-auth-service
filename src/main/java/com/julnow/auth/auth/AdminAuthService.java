@@ -84,6 +84,21 @@ public class AdminAuthService {
         return new MfaResendResponse(OtpService.CODE_TTL.toSeconds(), OtpService.RESEND_AFTER.toSeconds());
     }
 
+    // GET /api/admin/me: loaded fresh, so a suspended or deleted admin is stopped even with a valid token.
+    // Any problem is 401, then the web goes back to /login
+    @Transactional(readOnly = true)
+    public AdminResponse currentAdmin(Long userId) {
+        if (userId == null) {
+            throw notLoggedIn();
+        }
+        User user = userRepository.findById(userId)
+                .filter(User::isAdmin)
+                .filter(found -> found.getStatus() == UserStatus.ACTIVE)
+                .filter(found -> !found.isExpired(clock.instant()))
+                .orElseThrow(AdminAuthService::notLoggedIn);
+        return AdminResponse.from(user);
+    }
+
     private boolean passwordMatches(String password, String hash) {
         if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
             passwordEncoder.matches("", hash);
@@ -94,5 +109,9 @@ public class AdminAuthService {
 
     private static ApiException loginInvalid() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_INVALID", "Wrong login or password");
+    }
+
+    private static ApiException notLoggedIn() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Login is required");
     }
 }
