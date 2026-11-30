@@ -1,0 +1,8 @@
+# Only for your own laptop. Never use these values on a real server.
+julnow:
+  jwt:
+    secret: dev-only-jwt-secret-for-local-use-0123456789
+  admin:
+    username: admin
+    email: admin@julnow.com
+    password: Admin@123

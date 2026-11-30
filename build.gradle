@@ -40,6 +40,11 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Local run uses application-dev.yaml
+tasks.named('bootRun') {
+	systemProperty 'spring.profiles.active', 'dev'
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 }
