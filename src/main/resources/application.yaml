@@ -23,6 +23,11 @@ julnow:
     # No default. The service does not start without it (dev profile has its own)
     secret: ${JWT_SECRET}
     access-expiry-minutes: 60
+  # First SUPER_ADMIN, only used when no admin exists yet
+  admin:
+    username: ${ADMIN_USERNAME:}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
 
 management:
   endpoints:

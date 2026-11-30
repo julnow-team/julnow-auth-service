@@ -1,3 +1,8 @@
 julnow:
   jwt:
     secret: test-only-jwt-secret-for-gradle-tests-01
+  # Tests never create a real admin, even when ADMIN_* is set on the laptop
+  admin:
+    username: ""
+    email: ""
+    password: ""
