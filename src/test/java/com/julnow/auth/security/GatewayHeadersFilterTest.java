@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.julnow.auth.auth.OtpSender;
+import com.julnow.auth.service.service.OtpSender;
 
 @SpringBootTest
 @AutoConfigureMockMvc

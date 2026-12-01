@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.julnow.auth.mapper.AdminRoleMapper">
+<mapper namespace="com.julnow.auth.mapper.user.AdminRoleMapper">
 
     <!-- Also used by UserMapper.xml with columnPrefix="role_" -->
-    <resultMap id="adminRoleResult" type="com.julnow.auth.user.AdminRole">
+    <resultMap id="adminRoleResult" type="com.julnow.auth.model.user.AdminRole">
         <id property="code" column="code"/>
         <result property="name" column="name"/>
         <result property="description" column="description"/>
         <result property="system" column="is_system"/>
         <result property="createdAt" column="created_at"/>
         <!-- One row per permission, MyBatis groups them by code -->
-        <collection property="permissions" ofType="com.julnow.auth.user.Permission">
+        <collection property="permissions" ofType="com.julnow.auth.model.user.Permission">
             <result column="permission"/>
         </collection>
     </resultMap>

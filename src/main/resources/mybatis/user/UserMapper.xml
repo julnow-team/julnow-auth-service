@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.julnow.auth.mapper.UserMapper">
+<mapper namespace="com.julnow.auth.mapper.user.UserMapper">
 
-    <resultMap id="userResult" type="com.julnow.auth.user.User">
+    <resultMap id="userResult" type="com.julnow.auth.model.user.User">
         <id property="id" column="id"/>
         <result property="fullName" column="full_name"/>
         <result property="email" column="email"/>
@@ -22,7 +22,7 @@
         <result property="updatedAt" column="updated_at"/>
         <!-- Null for tenants and owners -->
         <association property="adminRole" columnPrefix="role_"
-                     resultMap="com.julnow.auth.mapper.AdminRoleMapper.adminRoleResult"/>
+                     resultMap="com.julnow.auth.mapper.user.AdminRoleMapper.adminRoleResult"/>
     </resultMap>
 
     <!-- The user, its admin role and one row per permission -->

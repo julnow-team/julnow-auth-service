@@ -12,8 +12,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
-import com.julnow.auth.user.Permission;
-import com.julnow.auth.user.Role;
+import com.julnow.auth.model.user.Permission;
+import com.julnow.auth.model.user.Role;
 
 @Service
 public class JwtService {

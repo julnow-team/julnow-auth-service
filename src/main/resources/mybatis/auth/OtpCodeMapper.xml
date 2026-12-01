@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.julnow.auth.mapper.OtpCodeMapper">
+<mapper namespace="com.julnow.auth.mapper.auth.OtpCodeMapper">
 
-    <resultMap id="otpCodeResult" type="com.julnow.auth.auth.OtpCode">
+    <resultMap id="otpCodeResult" type="com.julnow.auth.model.auth.OtpCode">
         <id property="id" column="id"/>
         <result property="purpose" column="purpose"/>
         <result property="channel" column="channel"/>
@@ -14,7 +14,7 @@
         <result property="usedAt" column="used_at"/>
         <result property="createdAt" column="created_at"/>
         <!-- A second query loads the user with its admin role -->
-        <association property="user" column="user_id" select="com.julnow.auth.mapper.UserMapper.findById"/>
+        <association property="user" column="user_id" select="com.julnow.auth.mapper.user.UserMapper.findById"/>
     </resultMap>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
