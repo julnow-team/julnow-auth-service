@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.julnow.auth.mapper.AdminRoleMapper;
+import com.julnow.auth.mapper.UserMapper;
+
 // Creates the first SUPER_ADMIN on an empty database, so someone can log in to the admin web
 @Component
 public class AdminSeeder implements ApplicationRunner {
@@ -20,21 +23,21 @@ public class AdminSeeder implements ApplicationRunner {
     private static final String FULL_NAME = "Super Admin";
     private static final Pattern USERNAME_FORMAT = Pattern.compile("^[A-Za-z0-9._-]{3,50}$");
 
-    private final UserRepository userRepository;
-    private final AdminRoleRepository adminRoleRepository;
+    private final UserMapper userMapper;
+    private final AdminRoleMapper adminRoleMapper;
     private final PasswordEncoder passwordEncoder;
     private final String username;
     private final String email;
     private final String password;
 
-    public AdminSeeder(UserRepository userRepository,
-                       AdminRoleRepository adminRoleRepository,
+    public AdminSeeder(UserMapper userMapper,
+                       AdminRoleMapper adminRoleMapper,
                        PasswordEncoder passwordEncoder,
                        @Value("${julnow.admin.username:}") String username,
                        @Value("${julnow.admin.email:}") String email,
                        @Value("${julnow.admin.password:}") String password) {
-        this.userRepository = userRepository;
-        this.adminRoleRepository = adminRoleRepository;
+        this.userMapper = userMapper;
+        this.adminRoleMapper = adminRoleMapper;
         this.passwordEncoder = passwordEncoder;
         this.username = username.trim();
         this.email = email.trim();
@@ -44,7 +47,7 @@ public class AdminSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (userRepository.existsByRole(Role.ADMIN)) {
+        if (userMapper.existsByRole(Role.ADMIN)) {
             return;
         }
         if (!StringUtils.hasText(username) || !StringUtils.hasText(email) || !StringUtils.hasText(password)) {
@@ -57,9 +60,11 @@ public class AdminSeeder implements ApplicationRunner {
                     "ADMIN_USERNAME must be 3-50 letters, digits, dots, dashes or underscores");
         }
 
-        AdminRole superAdmin = adminRoleRepository.getReferenceById(AdminRole.SUPER_ADMIN);
+        // Flyway V2 always creates this role
+        AdminRole superAdmin = adminRoleMapper.findByCode(AdminRole.SUPER_ADMIN)
+                .orElseThrow(() -> new IllegalStateException("Role SUPER_ADMIN is missing"));
         User admin = User.newAdmin(FULL_NAME, username, email, passwordEncoder.encode(password), superAdmin);
-        userRepository.save(admin);
+        userMapper.insert(admin);
         log.info("Created the first admin account '{}'", username);
     }
 }

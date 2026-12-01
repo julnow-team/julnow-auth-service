@@ -1,0 +1,34 @@
+package com.julnow.auth.mapper;
+
+import java.time.Instant;
+import java.util.Optional;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import com.julnow.auth.user.Role;
+import com.julnow.auth.user.User;
+
+// SQL is in resources/mapper/user/UserMapper.xml
+@Mapper
+public interface UserMapper {
+
+    // Username and email ignore case. The admin role and its permissions come with the user
+    Optional<User> findByUsername(String username);
+
+    Optional<User> findByEmail(String email);
+
+    Optional<User> findById(Long id);
+
+    boolean existsByRole(Role role);
+
+    // Sets user.id from the database
+    void insert(User user);
+
+    void updateLastLogin(@Param("id") Long id, @Param("lastLoginAt") Instant lastLoginAt);
+
+    // Usernames can't contain "@", so a login with "@" is always an email
+    default Optional<User> findByLogin(String login) {
+        return login.contains("@") ? findByEmail(login) : findByUsername(login);
+    }
+}

@@ -100,10 +100,6 @@ public class User {
         return accountExpiresAt != null && !accountExpiresAt.isAfter(now);
     }
 
-    public void markLoggedIn(Instant now) {
-        lastLoginAt = now;
-    }
-
     public Long getId() {
         return id;
     }

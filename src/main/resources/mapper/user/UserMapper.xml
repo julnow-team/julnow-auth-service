@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.UserMapper">
+
+    <resultMap id="userResult" type="com.julnow.auth.user.User">
+        <id property="id" column="id"/>
+        <result property="fullName" column="full_name"/>
+        <result property="email" column="email"/>
+        <result property="phone" column="phone"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="role" column="role"/>
+        <result property="status" column="status"/>
+        <result property="emailVerified" column="email_verified"/>
+        <result property="phoneVerified" column="phone_verified"/>
+        <result property="avatarUrl" column="avatar_url"/>
+        <result property="location" column="location"/>
+        <result property="bio" column="bio"/>
+        <result property="username" column="username"/>
+        <result property="accountExpiresAt" column="account_expires_at"/>
+        <result property="lastLoginAt" column="last_login_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <!-- Null for tenants and owners -->
+        <association property="adminRole" columnPrefix="role_"
+                     resultMap="com.julnow.auth.mapper.AdminRoleMapper.adminRoleResult"/>
+    </resultMap>
+
+    <!-- The user, its admin role and one row per permission -->
+    <sql id="selectUser">
+        SELECT u.id, u.full_name, u.email, u.phone, u.password_hash, u.role, u.status,
+               u.email_verified, u.phone_verified, u.avatar_url, u.location, u.bio, u.username,
+               u.account_expires_at, u.last_login_at, u.created_at, u.updated_at,
+               r.code AS role_code, r.name AS role_name, r.description AS role_description,
+               r.is_system AS role_is_system, r.created_at AS role_created_at,
+               p.permission AS role_permission
+        FROM users u
+        LEFT JOIN admin_roles r ON r.code = u.admin_role_code
+        LEFT JOIN admin_role_permissions p ON p.role_code = r.code
+    </sql>
+
+    <!-- lower() on both sides so the unique indexes on lower(username) and lower(email) are used -->
+    <select id="findByUsername" resultMap="userResult">
+        <include refid="selectUser"/>
+        WHERE lower(u.username) = lower(#{username})
+    </select>
+
+    <select id="findByEmail" resultMap="userResult">
+        <include refid="selectUser"/>
+        WHERE lower(u.email) = lower(#{email})
+    </select>
+
+    <select id="findById" resultMap="userResult">
+        <include refid="selectUser"/>
+        WHERE u.id = #{id}
+    </select>
+
+    <select id="existsByRole" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE role = #{role})
+    </select>
+
+    <!-- created_at and updated_at come from the column defaults -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO users (full_name, email, password_hash, role, status, email_verified, phone_verified,
+                           username, admin_role_code, account_expires_at)
+        VALUES (#{fullName}, #{email}, #{passwordHash}, #{role}, #{status}, #{emailVerified}, #{phoneVerified},
+                #{username}, #{adminRole.code,jdbcType=VARCHAR}, #{accountExpiresAt})
+    </insert>
+
+    <update id="updateLastLogin">
+        UPDATE users
+        SET last_login_at = #{lastLoginAt}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -16,9 +16,9 @@ import com.julnow.auth.auth.dto.MfaRequest;
 import com.julnow.auth.auth.dto.MfaResendResponse;
 import com.julnow.auth.auth.dto.MfaResponse;
 import com.julnow.auth.common.ApiException;
+import com.julnow.auth.mapper.UserMapper;
 import com.julnow.auth.security.JwtService;
 import com.julnow.auth.user.User;
-import com.julnow.auth.user.UserRepository;
 import com.julnow.auth.user.UserStatus;
 
 @Service
@@ -27,7 +27,7 @@ public class AdminAuthService {
     // BCrypt only reads the first 72 bytes, a longer password is never right
     private static final int MAX_PASSWORD_BYTES = 72;
 
-    private final UserRepository userRepository;
+    private final UserMapper userMapper;
     private final OtpService otpService;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
@@ -35,9 +35,9 @@ public class AdminAuthService {
     // Compared when the login is not found, so the answer takes the same time
     private final String dummyHash;
 
-    public AdminAuthService(UserRepository userRepository, OtpService otpService, JwtService jwtService,
+    public AdminAuthService(UserMapper userMapper, OtpService otpService, JwtService jwtService,
                             PasswordEncoder passwordEncoder, Clock clock) {
-        this.userRepository = userRepository;
+        this.userMapper = userMapper;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
@@ -47,7 +47,7 @@ public class AdminAuthService {
 
     @Transactional
     public MfaChallengeResponse login(AdminLoginRequest request) {
-        Optional<User> found = userRepository.findByLogin(request.login().trim());
+        Optional<User> found = userMapper.findByLogin(request.login().trim());
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
         boolean passwordOk = passwordMatches(request.password(), hash);
 
@@ -73,7 +73,7 @@ public class AdminAuthService {
         // The account may have changed after the password step
         AdminAccountCheck.checkActive(user, clock.instant());
 
-        user.markLoggedIn(clock.instant());
+        userMapper.updateLastLogin(user.getId(), clock.instant());
         String accessToken = jwtService.issueAdminAccessToken(user.getId(), user.getAdminRole().getCode(),
                 user.getAdminRole().getPermissions());
         return new MfaResponse(accessToken, AdminResponse.from(user));
@@ -91,7 +91,7 @@ public class AdminAuthService {
         if (userId == null) {
             throw notLoggedIn();
         }
-        User user = userRepository.findById(userId)
+        User user = userMapper.findById(userId)
                 .filter(User::isAdmin)
                 .filter(found -> found.getStatus() == UserStatus.ACTIVE)
                 .filter(found -> !found.isExpired(clock.instant()))
