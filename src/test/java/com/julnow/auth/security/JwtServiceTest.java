@@ -19,8 +19,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 import com.julnow.auth.config.JwtConfig;
-import com.julnow.auth.user.Permission;
-import com.julnow.auth.user.Role;
+import com.julnow.auth.model.user.Permission;
+import com.julnow.auth.model.user.Role;
 
 class JwtServiceTest {
 

@@ -6,3 +6,8 @@ julnow:
     username: admin
     email: admin@julnow.com
     password: Admin@123
+
+# Shows the SQL and its parameters from the MyBatis mappers
+logging:
+  level:
+    com.julnow.auth.mapper: debug

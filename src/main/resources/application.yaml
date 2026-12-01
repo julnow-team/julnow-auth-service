@@ -10,13 +10,15 @@ spring:
     username: ${DB_USERNAME:julnow}
     password: ${DB_PASSWORD:julnow_dev_password}
 
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
-
   flyway:
     enabled: true
+
+# SQL lives in src/main/resources/mybatis/<module>/XxxMapper.xml
+mybatis:
+  mapper-locations: classpath:mybatis/**/*.xml
+  configuration:
+    # column created_at -> field createdAt
+    map-underscore-to-camel-case: true
 
 julnow:
   jwt:

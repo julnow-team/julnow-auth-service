@@ -5,7 +5,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.julnow.auth.auth.OtpSender;
+import com.julnow.auth.service.service.OtpSender;
 
 @SpringBootTest
 @ActiveProfiles("test")

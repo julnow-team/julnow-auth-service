@@ -1,0 +1,124 @@
+package com.julnow.auth.mapper.user;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.ActiveProfiles;
+
+import com.julnow.auth.model.user.AdminRole;
+import com.julnow.auth.model.user.Permission;
+import com.julnow.auth.model.user.Role;
+import com.julnow.auth.model.user.User;
+import com.julnow.auth.model.user.UserStatus;
+
+// Runs against the local Postgres, every test is rolled back.
+// Flyway runs first, so the tables exist even on a new database.
+@MybatisTest
+@ImportAutoConfiguration(FlywayAutoConfiguration.class)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@ActiveProfiles("test")
+class UserMapperTest {
+
+    @Autowired
+    private UserMapper userMapper;
+
+    @Autowired
+    private AdminRoleMapper adminRoleMapper;
+
+    private User admin;
+
+    @BeforeEach
+    void setUp() {
+        AdminRole moderator = adminRoleMapper.findByCode("MODERATOR").orElseThrow();
+        admin = User.newAdmin("Test Admin", "Mapper.Admin", "Mapper.Admin@Julnow.test", "hash", moderator);
+        userMapper.insert(admin);
+    }
+
+    @Test
+    void insertSetsTheId() {
+        assertNotNull(admin.getId());
+    }
+
+    @Test
+    void usernameIgnoresCase() {
+        for (String login : new String[] {"mapper.admin", "Mapper.Admin", "MAPPER.ADMIN"}) {
+            User user = userMapper.findByLogin(login).orElseThrow();
+            // Shown as it was created
+            assertEquals("Mapper.Admin", user.getUsername());
+        }
+    }
+
+    @Test
+    void emailIgnoresCase() {
+        assertTrue(userMapper.findByLogin("mapper.admin@julnow.test").isPresent());
+        assertTrue(userMapper.findByLogin("MAPPER.ADMIN@JULNOW.TEST").isPresent());
+    }
+
+    @Test
+    void unknownLoginIsEmpty() {
+        assertTrue(userMapper.findByLogin("nobody").isEmpty());
+        assertTrue(userMapper.findByLogin("nobody@julnow.test").isEmpty());
+    }
+
+    @Test
+    void userComesWithAllFields() {
+        User user = userMapper.findById(admin.getId()).orElseThrow();
+
+        assertEquals("Test Admin", user.getFullName());
+        assertEquals("hash", user.getPasswordHash());
+        assertEquals(Role.ADMIN, user.getRole());
+        assertEquals(UserStatus.ACTIVE, user.getStatus());
+        assertTrue(user.isEmailVerified());
+        assertFalse(user.isPhoneVerified());
+        assertNull(user.getAccountExpiresAt());
+        assertNotNull(user.getCreatedAt());
+    }
+
+    @Test
+    void adminRoleComesWithItsPermissions() {
+        User user = userMapper.findByLogin("mapper.admin").orElseThrow();
+
+        assertEquals("MODERATOR", user.getAdminRole().getCode());
+        assertEquals("Moderator", user.getAdminRole().getName());
+        assertEquals(Set.of(Permission.OVERVIEW_VIEW, Permission.USERS_VIEW, Permission.LISTINGS_VIEW,
+                Permission.LISTINGS_MODERATE, Permission.REPORTS_MANAGE), user.getAdminRole().getPermissions());
+    }
+
+    @Test
+    void superAdminHasAllPermissions() {
+        AdminRole superAdmin = adminRoleMapper.findByCode(AdminRole.SUPER_ADMIN).orElseThrow();
+
+        assertTrue(superAdmin.isSystem());
+        assertEquals(EnumSet.allOf(Permission.class), superAdmin.getPermissions());
+    }
+
+    @Test
+    void existsByRole() {
+        assertTrue(userMapper.existsByRole(Role.ADMIN));
+    }
+
+    @Test
+    void updateLastLogin() {
+        // Postgres keeps microseconds
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        userMapper.updateLastLogin(admin.getId(), now);
+
+        assertEquals(now, userMapper.findById(admin.getId()).orElseThrow().getLastLoginAt());
+    }
+}
