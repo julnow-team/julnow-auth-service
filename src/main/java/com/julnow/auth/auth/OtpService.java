@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.julnow.auth.common.ApiException;
+import com.julnow.auth.mapper.OtpCodeMapper;
 import com.julnow.auth.user.User;
 import com.julnow.auth.user.UserStatus;
 
@@ -27,14 +28,14 @@ public class OtpService {
     public static final int MAX_ATTEMPTS = 5;
 
     private final SecureRandom random = new SecureRandom();
-    private final OtpCodeRepository otpCodeRepository;
+    private final OtpCodeMapper otpCodeMapper;
     private final OtpSender otpSender;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
-    public OtpService(OtpCodeRepository otpCodeRepository, OtpSender otpSender,
+    public OtpService(OtpCodeMapper otpCodeMapper, OtpSender otpSender,
                       PasswordEncoder passwordEncoder, Clock clock) {
-        this.otpCodeRepository = otpCodeRepository;
+        this.otpCodeMapper = otpCodeMapper;
         this.otpSender = otpSender;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
@@ -79,6 +80,7 @@ public class OtpService {
         }
         if (!passwordEncoder.matches(code, otp.getCodeHash())) {
             int attempts = otp.addWrongAttempt();
+            otpCodeMapper.updateAttempts(otp.getId(), attempts);
             if (attempts >= MAX_ATTEMPTS) {
                 throw locked();
             }
@@ -87,12 +89,13 @@ public class OtpService {
         }
 
         otp.markUsed(clock.instant());
+        otpCodeMapper.markUsed(otp.getId(), otp.getUsedAt());
         return otp.getUser();
     }
 
     // A deleted or no longer admin account is treated like an old token: back to login
     private OtpCode findActive(String mfaToken) {
-        OtpCode otp = otpCodeRepository.findFirstByMfaTokenHashOrderByIdDesc(sha256(mfaToken))
+        OtpCode otp = otpCodeMapper.findLatestForUpdate(sha256(mfaToken))
                 .orElseThrow(OtpService::expired);
         User user = otp.getUser();
         if (otp.isUsed() || otp.isExpired(clock.instant())
@@ -105,7 +108,7 @@ public class OtpService {
     private void sendNewCode(User user, String mfaTokenHash) {
         String code = String.format("%06d", random.nextInt(1_000_000));
         Instant now = clock.instant();
-        otpCodeRepository.save(OtpCode.adminMfa(user, passwordEncoder.encode(code), mfaTokenHash,
+        otpCodeMapper.insert(OtpCode.adminMfa(user, passwordEncoder.encode(code), mfaTokenHash,
                 now, now.plus(CODE_TTL)));
         otpSender.send(user.getEmail(), code);
     }

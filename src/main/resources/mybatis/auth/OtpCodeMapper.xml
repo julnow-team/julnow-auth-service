@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.OtpCodeMapper">
+
+    <resultMap id="otpCodeResult" type="com.julnow.auth.auth.OtpCode">
+        <id property="id" column="id"/>
+        <result property="purpose" column="purpose"/>
+        <result property="channel" column="channel"/>
+        <result property="destination" column="destination"/>
+        <result property="codeHash" column="code_hash"/>
+        <result property="mfaTokenHash" column="mfa_token_hash"/>
+        <result property="attempts" column="attempts"/>
+        <result property="expiresAt" column="expires_at"/>
+        <result property="usedAt" column="used_at"/>
+        <result property="createdAt" column="created_at"/>
+        <!-- A second query loads the user with its admin role -->
+        <association property="user" column="user_id" select="com.julnow.auth.mapper.UserMapper.findById"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO otp_codes (user_id, purpose, channel, destination, code_hash, mfa_token_hash,
+                               attempts, expires_at, created_at)
+        VALUES (#{user.id}, #{purpose}, #{channel}, #{destination}, #{codeHash}, #{mfaTokenHash},
+                #{attempts}, #{expiresAt}, #{createdAt})
+    </insert>
+
+    <!-- FOR UPDATE locks the row until the transaction ends -->
+    <select id="findLatestForUpdate" resultMap="otpCodeResult">
+        SELECT id, user_id, purpose, channel, destination, code_hash, mfa_token_hash,
+               attempts, expires_at, used_at, created_at
+        FROM otp_codes
+        WHERE mfa_token_hash = #{mfaTokenHash}
+        ORDER BY id DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <update id="updateAttempts">
+        UPDATE otp_codes SET attempts = #{attempts} WHERE id = #{id}
+    </update>
+
+    <update id="markUsed">
+        UPDATE otp_codes SET used_at = #{usedAt} WHERE id = #{id}
+    </update>
+
+</mapper>

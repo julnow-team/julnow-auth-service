@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import com.julnow.auth.user.Role;
 import com.julnow.auth.user.User;
 
-// SQL is in resources/mapper/user/UserMapper.xml
+// SQL is in resources/mybatis/user/UserMapper.xml
 @Mapper
 public interface UserMapper {
 

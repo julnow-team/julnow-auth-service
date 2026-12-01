@@ -18,9 +18,9 @@ spring:
   flyway:
     enabled: true
 
-# SQL lives in src/main/resources/mapper/<module>/XxxMapper.xml
+# SQL lives in src/main/resources/mybatis/<module>/XxxMapper.xml
 mybatis:
-  mapper-locations: classpath:mapper/**/*.xml
+  mapper-locations: classpath:mybatis/**/*.xml
   configuration:
     # column created_at -> field createdAt
     map-underscore-to-camel-case: true
