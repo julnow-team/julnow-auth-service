@@ -2,52 +2,24 @@ package com.julnow.auth.user;
 
 import java.time.Instant;
 
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-
-@Entity
-@Table(name = "users")
 public class User {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
     private String fullName;
 
-    @Column(nullable = false)
     private String email;
 
     private String phone;
 
-    @Column(nullable = false)
     private String passwordHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private Role role = Role.TENANT;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private UserStatus status = UserStatus.ACTIVE;
 
-    @Column(nullable = false)
     private boolean emailVerified;
 
-    @Column(nullable = false)
     private boolean phoneVerified;
 
     private String avatarUrl;
@@ -59,8 +31,6 @@ public class User {
     // Only admins have a username and an admin role (DB CHECK)
     private String username;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "admin_role_code")
     private AdminRole adminRole;
 
     // Null = the account never expires
@@ -68,12 +38,8 @@ public class User {
 
     private Instant lastLoginAt;
 
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @UpdateTimestamp
-    @Column(nullable = false)
     private Instant updatedAt;
 
     protected User() {

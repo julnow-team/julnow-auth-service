@@ -4,56 +4,29 @@ import java.time.Instant;
 
 import com.julnow.auth.user.User;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-
-@Entity
-@Table(name = "otp_codes")
 public class OtpCode {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id")
     private User user;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private OtpPurpose purpose;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private OtpChannel channel;
 
-    @Column(nullable = false)
     private String destination;
 
-    @Column(nullable = false)
     private String codeHash;
 
     // SHA-256 hex of the mfaToken, only for ADMIN_MFA
     private String mfaTokenHash;
 
-    @Column(nullable = false)
     private int attempts;
 
-    @Column(nullable = false)
     private Instant expiresAt;
 
     private Instant usedAt;
 
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     protected OtpCode() {
@@ -78,14 +51,6 @@ public class OtpCode {
 
     public boolean isUsed() {
         return usedAt != null;
-    }
-
-    public int addWrongAttempt() {
-        return ++attempts;
-    }
-
-    public void markUsed(Instant now) {
-        usedAt = now;
     }
 
     public Long getId() {

@@ -79,7 +79,7 @@ public class OtpService {
             throw locked();
         }
         if (!passwordEncoder.matches(code, otp.getCodeHash())) {
-            int attempts = otp.addWrongAttempt();
+            int attempts = otp.getAttempts() + 1;
             otpCodeMapper.updateAttempts(otp.getId(), attempts);
             if (attempts >= MAX_ATTEMPTS) {
                 throw locked();
@@ -88,8 +88,7 @@ public class OtpService {
                     MAX_ATTEMPTS - attempts, null);
         }
 
-        otp.markUsed(clock.instant());
-        otpCodeMapper.markUsed(otp.getId(), otp.getUsedAt());
+        otpCodeMapper.markUsed(otp.getId(), clock.instant());
         return otp.getUser();
     }
 
