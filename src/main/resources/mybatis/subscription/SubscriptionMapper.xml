@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.subscription.SubscriptionMapper">
+
+    <select id="existsByUserId" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM subscriptions WHERE user_id = #{userId})
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO subscriptions (user_id, plan_code, status, started_at, current_period_end)
+        VALUES (#{userId}, #{planCode}, #{status}, #{startedAt}, #{currentPeriodEnd})
+    </insert>
+
+</mapper>

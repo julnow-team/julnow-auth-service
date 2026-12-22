@@ -15,11 +15,15 @@ final class AccountCheck {
     }
 
     static void checkActive(User user, Instant now) {
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "This account is suspended");
-        }
+        checkNotSuspended(user);
         if (user.isExpired(now)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_EXPIRED", "This account has expired");
+        }
+    }
+
+    static void checkNotSuspended(User user) {
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "This account is suspended");
         }
     }
 }

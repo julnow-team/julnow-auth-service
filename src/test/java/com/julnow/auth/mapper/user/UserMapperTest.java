@@ -156,6 +156,16 @@ class UserMapperTest {
     }
 
     @Test
+    void updateRole() {
+        User tenant = User.newTenant("Role Test", "role.test@julnow.test", null, "hash");
+        userMapper.insert(tenant);
+
+        userMapper.updateRole(tenant.getId(), Role.OWNER);
+
+        assertEquals(Role.OWNER, userMapper.findById(tenant.getId()).orElseThrow().getRole());
+    }
+
+    @Test
     void updateLastLogin() {
         // Postgres keeps microseconds
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

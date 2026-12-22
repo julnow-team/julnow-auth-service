@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.subscription.PlanMapper">
+
+    <resultMap id="planResult" type="com.julnow.auth.model.subscription.Plan">
+        <id property="code" column="code"/>
+        <result property="name" column="name"/>
+        <result property="trialDays" column="trial_days"/>
+    </resultMap>
+
+    <select id="findByCode" resultMap="planResult">
+        SELECT code, name, trial_days
+        FROM plans
+        WHERE code = #{code}
+    </select>
+
+</mapper>
