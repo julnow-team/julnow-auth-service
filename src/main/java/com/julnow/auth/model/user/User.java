@@ -58,6 +58,16 @@ public class User {
         return user;
     }
 
+    // Role TENANT and status ACTIVE are the defaults. The email is verified later with a code
+    public static User newTenant(String fullName, String email, String phone, String passwordHash) {
+        User user = new User();
+        user.fullName = fullName;
+        user.email = email;
+        user.phone = phone;
+        user.passwordHash = passwordHash;
+        return user;
+    }
+
     public boolean isAdmin() {
         return role == Role.ADMIN;
     }

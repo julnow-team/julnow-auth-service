@@ -43,7 +43,8 @@ public class SecurityConfig {
                                 // Spring forwards errors to /error, it must stay open
                                 "/error",
                                 "/actuator/health",
-                                "/api/auth/**",
+                                // Mobile sign up. Exact paths only, other /api/auth paths need login
+                                "/api/auth/register",
                                 // Admin login steps, before the admin has a token
                                 "/api/admin/auth/login",
                                 "/api/admin/auth/mfa",

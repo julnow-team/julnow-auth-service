@@ -113,6 +113,29 @@ class UserMapperTest {
     }
 
     @Test
+    void tenantIsSavedWithPhone() {
+        User tenant = User.newTenant("Test Tenant", "mapper.tenant@julnow.test", "+85510000001", "hash");
+        userMapper.insert(tenant);
+
+        User user = userMapper.findById(tenant.getId()).orElseThrow();
+        assertEquals("+85510000001", user.getPhone());
+        assertEquals(Role.TENANT, user.getRole());
+        assertEquals(UserStatus.ACTIVE, user.getStatus());
+        assertFalse(user.isEmailVerified());
+        assertNull(user.getAdminRole());
+    }
+
+    @Test
+    void existsByEmailAndPhone() {
+        userMapper.insert(User.newTenant("Test Tenant", "mapper.tenant@julnow.test", "+85510000001", "hash"));
+
+        assertTrue(userMapper.existsByEmail("MAPPER.TENANT@julnow.test"));
+        assertFalse(userMapper.existsByEmail("nobody@julnow.test"));
+        assertTrue(userMapper.existsByPhone("+85510000001"));
+        assertFalse(userMapper.existsByPhone("+85510000002"));
+    }
+
+    @Test
     void updateLastLogin() {
         // Postgres keeps microseconds
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
