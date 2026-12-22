@@ -30,6 +30,7 @@ class PublicPathsTest {
             "/api/auth/register",
             "/api/auth/otp/verify",
             "/api/auth/otp/resend",
+            "/api/auth/login",
             "/api/admin/auth/login",
             "/api/admin/auth/mfa",
             "/api/admin/auth/mfa/resend");
@@ -39,6 +40,7 @@ class PublicPathsTest {
             "/api/auth/anything",
             "/api/auth/otp/anything",
             "/api/auth/register/anything",
+            "/api/auth/login/anything",
             "/api/admin/auth/anything");
 
     @Autowired

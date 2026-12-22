@@ -1,6 +1,7 @@
 package com.julnow.auth.service.serviceImpl;
 
 import java.time.Clock;
+import java.util.Optional;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -10,8 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.julnow.auth.common.ApiException;
+import com.julnow.auth.common.Emails;
 import com.julnow.auth.common.PhoneNumbers;
 import com.julnow.auth.mapper.user.UserMapper;
+import com.julnow.auth.model.dto.request.auth.login.UserLoginRequest;
 import com.julnow.auth.model.dto.request.auth.otp.OtpVerifyRequest;
 import com.julnow.auth.model.dto.request.auth.register.RegisterRequest;
 import com.julnow.auth.model.dto.response.auth.otp.OtpResendResponse;
@@ -88,6 +91,31 @@ public class UserAuthServiceImpl implements UserAuthService {
     public OtpResendResponse resendOtp(String email) {
         otpService.resendVerification(email);
         return new OtpResendResponse(OtpService.CODE_TTL.toSeconds(), OtpService.RESEND_AFTER.toSeconds());
+    }
+
+    // An admin gets the same error as a wrong password, so nobody can skip the MFA here
+    @Override
+    @Transactional
+    public TokenResponse login(UserLoginRequest request) {
+        User user = passwordCheck.checkLogin(findByEmailOrPhone(request.login().trim()), request.password());
+        if (user.isAdmin()) {
+            throw PasswordCheck.loginInvalid();
+        }
+        AccountCheck.checkActive(user, clock.instant());
+        AccountCheck.checkEmailVerified(user);
+
+        userMapper.updateLastLogin(user.getId(), clock.instant());
+        return new TokenResponse(jwtService.issueAccessToken(user.getId(), user.getRole()));
+    }
+
+    // With "@" it is an email. A text that is not a phone number finds nobody
+    private Optional<User> findByEmailOrPhone(String login) {
+        if (login.contains("@")) {
+            return userMapper.findByEmail(Emails.normalize(login));
+        }
+        return login.matches(PhoneNumbers.PATTERN)
+                ? userMapper.findByPhone(PhoneNumbers.normalize(login))
+                : Optional.empty();
     }
 
     // Adds the user, or replaces the account with this email when nobody verified it
