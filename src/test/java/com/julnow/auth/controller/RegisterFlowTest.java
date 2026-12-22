@@ -106,6 +106,7 @@ class RegisterFlowTest {
     @Test
     void takenEmailIs409() throws Exception {
         register(body("Dara", EMAIL, "010000001", PASSWORD)).andExpect(status().isCreated());
+        jdbc.update("update users set email_verified = true where email = ?", EMAIL);
 
         expectError(register(body("Other", EMAIL, null, PASSWORD)), 409, "EMAIL_TAKEN");
         expectError(register(body("Other", "DARA@register.test", null, PASSWORD)), 409, "EMAIL_TAKEN");
@@ -132,7 +133,7 @@ class RegisterFlowTest {
     void sameEmailAtTheSameTimeMakesOneUser() throws Exception {
         String body = body("Dara", EMAIL, null, PASSWORD);
 
-        assertEquals(List.of("", "EMAIL_TAKEN"), runTogether(codeOf(body), codeOf(body)));
+        assertEquals(List.of("", "OTP_RESEND_TOO_SOON"), runTogether(codeOf(body), codeOf(body)));
         assertEquals(1, countTestUsers());
     }
 
@@ -146,10 +147,10 @@ class RegisterFlowTest {
 
     // A double tap on the button: the answer is about the email, like without a race
     @Test
-    void sameEmailAndPhoneAtTheSameTimeIsEmailTaken() throws Exception {
+    void sameEmailAndPhoneAtTheSameTimeIsAboutTheEmail() throws Exception {
         String body = body("Dara", EMAIL, "010000001", PASSWORD);
 
-        assertEquals(List.of("", "EMAIL_TAKEN"), runTogether(codeOf(body), codeOf(body)));
+        assertEquals(List.of("", "OTP_RESEND_TOO_SOON"), runTogether(codeOf(body), codeOf(body)));
         assertEquals(1, countTestUsers());
     }
 

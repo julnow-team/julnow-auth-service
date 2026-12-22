@@ -126,13 +126,31 @@ class UserMapperTest {
     }
 
     @Test
-    void existsByEmailAndPhone() {
-        userMapper.insert(User.newTenant("Test Tenant", "mapper.tenant@julnow.test", "+85510000001", "hash"));
+    void findByPhone() {
+        User tenant = User.newTenant("Test Tenant", "mapper.tenant@julnow.test", "+85510000001", "hash");
+        userMapper.insert(tenant);
 
-        assertTrue(userMapper.existsByEmail("MAPPER.TENANT@julnow.test"));
-        assertFalse(userMapper.existsByEmail("nobody@julnow.test"));
-        assertTrue(userMapper.existsByPhone("+85510000001"));
-        assertFalse(userMapper.existsByPhone("+85510000002"));
+        assertEquals(tenant.getId(), userMapper.findByPhone("+85510000001").orElseThrow().getId());
+        assertTrue(userMapper.findByPhone("+85510000002").isEmpty());
+    }
+
+    @Test
+    void replaceUnverifiedAndClearPhone() {
+        User tenant = User.newTenant("Old Name", "mapper.tenant@julnow.test", "+85510000001", "old");
+        userMapper.insert(tenant);
+
+        userMapper.replaceUnverified(tenant.getId(), "New Name", "+85510000002", "new");
+        User user = userMapper.findById(tenant.getId()).orElseThrow();
+        assertEquals("New Name", user.getFullName());
+        assertEquals("+85510000002", user.getPhone());
+        assertEquals("new", user.getPasswordHash());
+        assertEquals("mapper.tenant@julnow.test", user.getEmail());
+
+        userMapper.clearPhone(tenant.getId());
+        assertNull(userMapper.findById(tenant.getId()).orElseThrow().getPhone());
+
+        userMapper.replaceUnverified(tenant.getId(), "No Phone", null, "new");
+        assertNull(userMapper.findById(tenant.getId()).orElseThrow().getPhone());
     }
 
     @Test

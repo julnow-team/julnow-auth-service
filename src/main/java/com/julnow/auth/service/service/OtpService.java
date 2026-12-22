@@ -20,8 +20,14 @@ public interface OtpService {
     // Returns the user when the code is right
     User verifyAdminMfa(String mfaToken, String code);
 
-    // First code of a new user
+    // Code after a register
     void startVerification(User user);
+
+    // Error when the last code of this user is less than a minute old
+    void checkResendWait(User user);
+
+    // True while the last code of this user is not expired
+    boolean hasOpenCode(User user);
 
     // Sends nothing when the email has no account to verify
     void resendVerification(String email);

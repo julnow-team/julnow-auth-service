@@ -25,13 +25,17 @@ public interface UserMapper {
 
     boolean existsByRole(Role role);
 
-    // Ignores case
-    boolean existsByEmail(String email);
-
-    boolean existsByPhone(String phone);
+    // The phone is saved as +855...
+    Optional<User> findByPhone(String phone);
 
     // Sets user.id from the database
     void insert(User user);
+
+    // New register over an account that was never verified
+    void replaceUnverified(@Param("id") Long id, @Param("fullName") String fullName, @Param("phone") String phone,
+                           @Param("passwordHash") String passwordHash);
+
+    void clearPhone(Long id);
 
     void markEmailVerified(Long id);
 
