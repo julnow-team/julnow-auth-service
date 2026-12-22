@@ -20,6 +20,9 @@ public interface UserMapper {
 
     Optional<User> findById(Long id);
 
+    // The row stays locked until the transaction ends. Without the admin role
+    Optional<User> findByIdForUpdate(Long id);
+
     boolean existsByRole(Role role);
 
     // Ignores case
@@ -29,6 +32,8 @@ public interface UserMapper {
 
     // Sets user.id from the database
     void insert(User user);
+
+    void markEmailVerified(Long id);
 
     void updateLastLogin(@Param("id") Long id, @Param("lastLoginAt") Instant lastLoginAt);
 

@@ -28,6 +28,8 @@ class PublicPathsTest {
 
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/auth/register",
+            "/api/auth/otp/verify",
+            "/api/auth/otp/resend",
             "/api/admin/auth/login",
             "/api/admin/auth/mfa",
             "/api/admin/auth/mfa/resend");
@@ -35,6 +37,7 @@ class PublicPathsTest {
     private static final List<String> PROTECTED_PATHS = List.of(
             "/api/auth/upgrade-to-owner",
             "/api/auth/anything",
+            "/api/auth/otp/anything",
             "/api/auth/register/anything",
             "/api/admin/auth/anything");
 

@@ -4,7 +4,7 @@ import java.time.Duration;
 
 import com.julnow.auth.model.user.User;
 
-// One-time codes for the admin MFA
+// One-time codes by email: the admin MFA and the email check of a new mobile user
 public interface OtpService {
 
     Duration CODE_TTL = Duration.ofMinutes(5);
@@ -19,4 +19,13 @@ public interface OtpService {
 
     // Returns the user when the code is right
     User verifyAdminMfa(String mfaToken, String code);
+
+    // First code of a new user
+    void startVerification(User user);
+
+    // Sends nothing when the email has no account to verify
+    void resendVerification(String email);
+
+    // Returns the user when the code is right
+    User verifyAccount(String email, String code);
 }

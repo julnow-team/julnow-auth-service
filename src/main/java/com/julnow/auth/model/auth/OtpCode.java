@@ -33,13 +33,22 @@ public class OtpCode {
     }
 
     public static OtpCode adminMfa(User user, String codeHash, String mfaTokenHash, Instant now, Instant expiresAt) {
+        OtpCode otp = byEmail(user, OtpPurpose.ADMIN_MFA, codeHash, now, expiresAt);
+        otp.mfaTokenHash = mfaTokenHash;
+        return otp;
+    }
+
+    public static OtpCode verifyAccount(User user, String codeHash, Instant now, Instant expiresAt) {
+        return byEmail(user, OtpPurpose.VERIFY_ACCOUNT, codeHash, now, expiresAt);
+    }
+
+    private static OtpCode byEmail(User user, OtpPurpose purpose, String codeHash, Instant now, Instant expiresAt) {
         OtpCode otp = new OtpCode();
         otp.user = user;
-        otp.purpose = OtpPurpose.ADMIN_MFA;
+        otp.purpose = purpose;
         otp.channel = OtpChannel.EMAIL;
         otp.destination = user.getEmail();
         otp.codeHash = codeHash;
-        otp.mfaTokenHash = mfaTokenHash;
         otp.createdAt = now;
         otp.expiresAt = expiresAt;
         return otp;

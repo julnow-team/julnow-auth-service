@@ -54,6 +54,15 @@
         WHERE u.id = #{id}
     </select>
 
+    <!-- No joins: the lock is only for the user row -->
+    <select id="findByIdForUpdate" resultMap="userResult">
+        SELECT id, full_name, email, phone, password_hash, role, status, email_verified, phone_verified,
+               avatar_url, location, bio, username, account_expires_at, last_login_at, created_at, updated_at
+        FROM users
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
     <select id="existsByRole" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM users WHERE role = #{role})
     </select>
@@ -74,6 +83,12 @@
                 #{emailVerified}, #{phoneVerified},
                 #{username}, #{adminRole.code,jdbcType=VARCHAR}, #{accountExpiresAt})
     </insert>
+
+    <update id="markEmailVerified">
+        UPDATE users
+        SET email_verified = TRUE, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
 
     <update id="updateLastLogin">
         UPDATE users

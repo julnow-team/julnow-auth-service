@@ -7,13 +7,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.julnow.auth.model.dto.request.auth.otp.OtpResendRequest;
+import com.julnow.auth.model.dto.request.auth.otp.OtpVerifyRequest;
 import com.julnow.auth.model.dto.request.auth.register.RegisterRequest;
-import com.julnow.auth.model.dto.response.auth.user.UserResponse;
+import com.julnow.auth.model.dto.response.auth.otp.OtpResendResponse;
+import com.julnow.auth.model.dto.response.auth.register.RegisterResponse;
+import com.julnow.auth.model.dto.response.auth.token.TokenResponse;
 import com.julnow.auth.service.service.UserAuthService;
 
 import jakarta.validation.Valid;
 
-// Sign up for the mobile app
+// Sign up for the mobile app: register, then the 6 digit code from the email
 @RestController
 @RequestMapping("/api/auth")
 public class UserAuthController {
@@ -26,7 +30,17 @@ public class UserAuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse register(@Valid @RequestBody RegisterRequest request) {
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         return userAuthService.register(request);
+    }
+
+    @PostMapping("/otp/verify")
+    public TokenResponse verifyOtp(@Valid @RequestBody OtpVerifyRequest request) {
+        return userAuthService.verifyOtp(request);
+    }
+
+    @PostMapping("/otp/resend")
+    public OtpResendResponse resendOtp(@Valid @RequestBody OtpResendRequest request) {
+        return userAuthService.resendOtp(request.email());
     }
 }
