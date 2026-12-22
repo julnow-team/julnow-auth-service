@@ -35,6 +35,8 @@ public interface UserMapper {
 
     void markEmailVerified(Long id);
 
+    void updateRole(@Param("id") Long id, @Param("role") Role role);
+
     void updateLastLogin(@Param("id") Long id, @Param("lastLoginAt") Instant lastLoginAt);
 
     // Usernames can't contain "@", so a login with "@" is always an email

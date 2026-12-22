@@ -90,6 +90,12 @@
         WHERE id = #{id}
     </update>
 
+    <update id="updateRole">
+        UPDATE users
+        SET role = #{role}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
     <update id="updateLastLogin">
         UPDATE users
         SET last_login_at = #{lastLoginAt}, updated_at = NOW()
