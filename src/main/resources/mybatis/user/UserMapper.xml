@@ -58,11 +58,20 @@
         SELECT EXISTS (SELECT 1 FROM users WHERE role = #{role})
     </select>
 
+    <select id="existsByEmail" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower(#{email}))
+    </select>
+
+    <select id="existsByPhone" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM users WHERE phone = #{phone})
+    </select>
+
     <!-- created_at and updated_at come from the column defaults -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO users (full_name, email, password_hash, role, status, email_verified, phone_verified,
+        INSERT INTO users (full_name, email, phone, password_hash, role, status, email_verified, phone_verified,
                            username, admin_role_code, account_expires_at)
-        VALUES (#{fullName}, #{email}, #{passwordHash}, #{role}, #{status}, #{emailVerified}, #{phoneVerified},
+        VALUES (#{fullName}, #{email}, #{phone,jdbcType=VARCHAR}, #{passwordHash}, #{role}, #{status},
+                #{emailVerified}, #{phoneVerified},
                 #{username}, #{adminRole.code,jdbcType=VARCHAR}, #{accountExpiresAt})
     </insert>
 

@@ -22,6 +22,11 @@ public interface UserMapper {
 
     boolean existsByRole(Role role);
 
+    // Ignores case
+    boolean existsByEmail(String email);
+
+    boolean existsByPhone(String phone);
+
     // Sets user.id from the database
     void insert(User user);
 

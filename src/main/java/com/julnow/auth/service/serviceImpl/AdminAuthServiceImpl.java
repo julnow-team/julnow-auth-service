@@ -27,7 +27,7 @@ import com.julnow.auth.service.service.OtpService;
 public class AdminAuthServiceImpl implements AdminAuthService {
 
     // BCrypt only reads the first 72 bytes, a longer password is never right
-    private static final int MAX_PASSWORD_BYTES = 72;
+    static final int MAX_PASSWORD_BYTES = 72;
 
     private final UserMapper userMapper;
     private final OtpService otpService;
