@@ -1,3 +1,9 @@
+spring:
+  datasource:
+    hikari:
+      # Every test context keeps its own pool, 10 each is too many for the local Postgres
+      maximum-pool-size: 4
+
 julnow:
   jwt:
     secret: test-only-jwt-secret-for-gradle-tests-01

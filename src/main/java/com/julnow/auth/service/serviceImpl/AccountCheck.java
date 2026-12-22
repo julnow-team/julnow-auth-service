@@ -26,4 +26,10 @@ final class AccountCheck {
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_SUSPENDED", "This account is suspended");
         }
     }
+
+    static void checkEmailVerified(User user) {
+        if (!user.isEmailVerified()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", "Verify your email first");
+        }
+    }
 }

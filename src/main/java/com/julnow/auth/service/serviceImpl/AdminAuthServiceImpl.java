@@ -1,10 +1,8 @@
 package com.julnow.auth.service.serviceImpl;
 
 import java.time.Clock;
-import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,32 +28,22 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     private final JwtService jwtService;
     private final PasswordCheck passwordCheck;
     private final Clock clock;
-    // Compared when the login is not found, so the answer takes the same time
-    private final String dummyHash;
 
     public AdminAuthServiceImpl(UserMapper userMapper, OtpService otpService, JwtService jwtService,
-                                PasswordEncoder passwordEncoder, PasswordCheck passwordCheck, Clock clock) {
+                                PasswordCheck passwordCheck, Clock clock) {
         this.userMapper = userMapper;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.passwordCheck = passwordCheck;
         this.clock = clock;
-        this.dummyHash = passwordEncoder.encode("dummy-password-for-unknown-login");
     }
 
     @Override
     @Transactional
     public MfaChallengeResponse login(AdminLoginRequest request) {
-        Optional<User> found = userMapper.findByLogin(request.login().trim());
-        String hash = found.map(User::getPasswordHash).orElse(dummyHash);
-        boolean passwordOk = passwordCheck.matches(request.password(), hash);
-
-        if (found.isEmpty() || !passwordOk) {
-            throw loginInvalid();
-        }
-        User user = found.get();
-        if (!user.isAdmin() || user.getStatus() == UserStatus.DELETED) {
-            throw loginInvalid();
+        User user = passwordCheck.checkLogin(userMapper.findByLogin(request.login().trim()), request.password());
+        if (!user.isAdmin()) {
+            throw PasswordCheck.loginInvalid();
         }
         AccountCheck.checkActive(user, clock.instant());
 
@@ -99,10 +87,6 @@ public class AdminAuthServiceImpl implements AdminAuthService {
                 .filter(found -> !found.isExpired(clock.instant()))
                 .orElseThrow(AdminAuthServiceImpl::notLoggedIn);
         return AdminResponse.from(user);
-    }
-
-    private static ApiException loginInvalid() {
-        return new ApiException(HttpStatus.UNAUTHORIZED, "LOGIN_INVALID", "Wrong login or password");
     }
 
     private static ApiException notLoggedIn() {

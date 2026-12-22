@@ -71,8 +71,6 @@ public class OwnerUpgradeServiceImpl implements OwnerUpgradeService {
         if (user.getRole() == Role.OWNER || subscriptionMapper.existsByUserId(user.getId())) {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_OWNER", "This account is already an owner");
         }
-        if (!user.isEmailVerified()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", "Verify your email first");
-        }
+        AccountCheck.checkEmailVerified(user);
     }
 }

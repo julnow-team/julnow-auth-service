@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.julnow.auth.model.dto.request.auth.login.UserLoginRequest;
 import com.julnow.auth.model.dto.request.auth.otp.OtpResendRequest;
 import com.julnow.auth.model.dto.request.auth.otp.OtpVerifyRequest;
 import com.julnow.auth.model.dto.request.auth.register.RegisterRequest;
@@ -20,7 +21,7 @@ import com.julnow.auth.service.service.UserAuthService;
 
 import jakarta.validation.Valid;
 
-// Sign up for the mobile app: register, then the 6 digit code from the email. A tenant can become an owner later
+// Sign up and login for the mobile app: register, then the 6 digit code from the email. A tenant can become an owner later
 @RestController
 @RequestMapping("/api/auth")
 public class UserAuthController {
@@ -47,6 +48,11 @@ public class UserAuthController {
     @PostMapping("/otp/resend")
     public OtpResendResponse resendOtp(@Valid @RequestBody OtpResendRequest request) {
         return userAuthService.resendOtp(request.email());
+    }
+
+    @PostMapping("/login")
+    public TokenResponse login(@Valid @RequestBody UserLoginRequest request) {
+        return userAuthService.login(request);
     }
 
     // Needs a token, no body
