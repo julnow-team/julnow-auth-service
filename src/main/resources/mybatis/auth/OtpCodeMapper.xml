@@ -35,6 +35,15 @@
         FOR UPDATE
     </select>
 
+    <select id="findLatestByUser" resultMap="otpCodeResult">
+        SELECT id, user_id, purpose, channel, destination, code_hash, mfa_token_hash,
+               attempts, expires_at, used_at, created_at
+        FROM otp_codes
+        WHERE user_id = #{userId} AND purpose = #{purpose}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
     <update id="updateAttempts">
         UPDATE otp_codes SET attempts = #{attempts} WHERE id = #{id}
     </update>

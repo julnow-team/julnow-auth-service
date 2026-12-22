@@ -2,6 +2,7 @@ package com.julnow.auth.mapper.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -19,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import com.julnow.auth.mapper.user.AdminRoleMapper;
 import com.julnow.auth.mapper.user.UserMapper;
 import com.julnow.auth.model.auth.OtpCode;
+import com.julnow.auth.model.auth.OtpPurpose;
 import com.julnow.auth.model.user.AdminRole;
 import com.julnow.auth.model.user.User;
 
@@ -74,6 +76,21 @@ class OtpCodeMapperTest {
     @Test
     void unknownTokenIsEmpty() {
         assertTrue(otpCodeMapper.findLatestForUpdate("b".repeat(64)).isEmpty());
+    }
+
+    @Test
+    void latestCodeOfAUserIsPerPurpose() {
+        insertCode("mfa");
+        assertTrue(otpCodeMapper.findLatestByUser(admin.getId(), OtpPurpose.VERIFY_ACCOUNT).isEmpty());
+
+        otpCodeMapper.insert(OtpCode.verifyAccount(admin, "first", now, now.plusSeconds(300)));
+        otpCodeMapper.insert(OtpCode.verifyAccount(admin, "second", now, now.plusSeconds(300)));
+        insertCode("mfa again");
+
+        OtpCode found = otpCodeMapper.findLatestByUser(admin.getId(), OtpPurpose.VERIFY_ACCOUNT).orElseThrow();
+        assertEquals("second", found.getCodeHash());
+        assertEquals("otp.admin@julnow.test", found.getDestination());
+        assertNull(found.getMfaTokenHash());
     }
 
     @Test

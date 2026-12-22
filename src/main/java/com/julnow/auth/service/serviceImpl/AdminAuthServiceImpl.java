@@ -61,7 +61,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         if (!user.isAdmin() || user.getStatus() == UserStatus.DELETED) {
             throw loginInvalid();
         }
-        AdminAccountCheck.checkActive(user, clock.instant());
+        AccountCheck.checkActive(user, clock.instant());
 
         String mfaToken = otpService.startAdminMfa(user);
         return new MfaChallengeResponse(mfaToken, OtpService.CODE_TTL.toSeconds(),
@@ -75,7 +75,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         User user = otpService.verifyAdminMfa(request.mfaToken(), request.code());
 
         // The account may have changed after the password step
-        AdminAccountCheck.checkActive(user, clock.instant());
+        AccountCheck.checkActive(user, clock.instant());
 
         userMapper.updateLastLogin(user.getId(), clock.instant());
         String accessToken = jwtService.issueAdminAccessToken(user.getId(), user.getAdminRole().getCode(),

@@ -136,6 +136,26 @@ class UserMapperTest {
     }
 
     @Test
+    void lockedUserComesWithoutTheAdminRole() {
+        User user = userMapper.findByIdForUpdate(admin.getId()).orElseThrow();
+
+        assertEquals("Mapper.Admin", user.getUsername());
+        assertEquals(Role.ADMIN, user.getRole());
+        assertNull(user.getAdminRole());
+        assertTrue(userMapper.findByIdForUpdate(-1L).isEmpty());
+    }
+
+    @Test
+    void markEmailVerified() {
+        User tenant = User.newTenant("Test Tenant", "mapper.tenant@julnow.test", null, "hash");
+        userMapper.insert(tenant);
+
+        userMapper.markEmailVerified(tenant.getId());
+
+        assertTrue(userMapper.findById(tenant.getId()).orElseThrow().isEmailVerified());
+    }
+
+    @Test
     void updateLastLogin() {
         // Postgres keeps microseconds
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

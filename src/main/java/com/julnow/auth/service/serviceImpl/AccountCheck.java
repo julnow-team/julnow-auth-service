@@ -8,10 +8,10 @@ import com.julnow.auth.common.ApiException;
 import com.julnow.auth.model.user.User;
 import com.julnow.auth.model.user.UserStatus;
 
-// Account checks after a correct password (or code): login, mfa and resend use the same rules
-final class AdminAccountCheck {
+// Account checks after a correct password (or code). Admins and mobile users have the same rules
+final class AccountCheck {
 
-    private AdminAccountCheck() {
+    private AccountCheck() {
     }
 
     static void checkActive(User user, Instant now) {

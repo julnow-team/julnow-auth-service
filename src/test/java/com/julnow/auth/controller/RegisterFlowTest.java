@@ -77,6 +77,8 @@ class RegisterFlowTest {
                 .andExpect(jsonPath("$.phone").value("+85510000001"))
                 .andExpect(jsonPath("$.role").value("TENANT"))
                 .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.expiresIn").value(300))
+                .andExpect(jsonPath("$.resendAfter").value(60))
                 .andExpect(content().string(not(containsString("assword"))));
 
         Map<String, Object> row = jdbc.queryForMap("select * from users where email = ?", EMAIL);
@@ -161,6 +163,8 @@ class RegisterFlowTest {
                 body("Da\\u0000ra", EMAIL, null, PASSWORD),
                 body("Dara", null, null, PASSWORD),
                 body("Dara", "not-an-email", null, PASSWORD),
+                // 125 characters, but 185 in lower case
+                body("Dara", "\u0130".repeat(60) + "@" + "a".repeat(60) + ".com", null, PASSWORD),
                 body("Dara", EMAIL, "12345", PASSWORD),
                 body("Dara", EMAIL, "+66812345678", PASSWORD),
                 body("Dara", EMAIL, null, null),

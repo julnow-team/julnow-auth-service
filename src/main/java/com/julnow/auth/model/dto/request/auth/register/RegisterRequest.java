@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import com.julnow.auth.common.Emails;
 import com.julnow.auth.common.PhoneNumbers;
 
 // phone is optional
@@ -18,7 +19,7 @@ public record RegisterRequest(
     // Spaces around a value are not an error. The password is never changed
     public RegisterRequest {
         fullName = trim(fullName);
-        email = trim(email);
+        email = Emails.normalize(email);
         phone = trim(phone);
     }
 

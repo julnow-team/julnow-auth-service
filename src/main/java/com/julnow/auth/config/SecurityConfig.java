@@ -45,6 +45,8 @@ public class SecurityConfig {
                                 "/actuator/health",
                                 // Mobile sign up. Exact paths only, other /api/auth paths need login
                                 "/api/auth/register",
+                                "/api/auth/otp/verify",
+                                "/api/auth/otp/resend",
                                 // Admin login steps, before the admin has a token
                                 "/api/admin/auth/login",
                                 "/api/admin/auth/mfa",
