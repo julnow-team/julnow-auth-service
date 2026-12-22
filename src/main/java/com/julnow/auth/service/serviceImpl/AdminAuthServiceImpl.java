@@ -1,6 +1,5 @@
 package com.julnow.auth.service.serviceImpl;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Optional;
 
@@ -26,23 +25,20 @@ import com.julnow.auth.service.service.OtpService;
 @Service
 public class AdminAuthServiceImpl implements AdminAuthService {
 
-    // BCrypt only reads the first 72 bytes, a longer password is never right
-    static final int MAX_PASSWORD_BYTES = 72;
-
     private final UserMapper userMapper;
     private final OtpService otpService;
     private final JwtService jwtService;
-    private final PasswordEncoder passwordEncoder;
+    private final PasswordCheck passwordCheck;
     private final Clock clock;
     // Compared when the login is not found, so the answer takes the same time
     private final String dummyHash;
 
     public AdminAuthServiceImpl(UserMapper userMapper, OtpService otpService, JwtService jwtService,
-                                PasswordEncoder passwordEncoder, Clock clock) {
+                                PasswordEncoder passwordEncoder, PasswordCheck passwordCheck, Clock clock) {
         this.userMapper = userMapper;
         this.otpService = otpService;
         this.jwtService = jwtService;
-        this.passwordEncoder = passwordEncoder;
+        this.passwordCheck = passwordCheck;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode("dummy-password-for-unknown-login");
     }
@@ -52,7 +48,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     public MfaChallengeResponse login(AdminLoginRequest request) {
         Optional<User> found = userMapper.findByLogin(request.login().trim());
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
-        boolean passwordOk = passwordMatches(request.password(), hash);
+        boolean passwordOk = passwordCheck.matches(request.password(), hash);
 
         if (found.isEmpty() || !passwordOk) {
             throw loginInvalid();
@@ -103,14 +99,6 @@ public class AdminAuthServiceImpl implements AdminAuthService {
                 .filter(found -> !found.isExpired(clock.instant()))
                 .orElseThrow(AdminAuthServiceImpl::notLoggedIn);
         return AdminResponse.from(user);
-    }
-
-    private boolean passwordMatches(String password, String hash) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            passwordEncoder.matches("", hash);
-            return false;
-        }
-        return passwordEncoder.matches(password, hash);
     }
 
     private static ApiException loginInvalid() {

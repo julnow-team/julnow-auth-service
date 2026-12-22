@@ -62,6 +62,7 @@ import com.julnow.auth.service.service.OtpSender;
 class OtpFlowTest {
 
     private static final String EMAIL = "dara@otp.test";
+    private static final String PASSWORD = "Secret@123";
 
     @TestConfiguration
     static class ClockTestConfig {
@@ -273,6 +274,8 @@ class OtpFlowTest {
             expectError(otpVerify(EMAIL, code), 400, "VALIDATION_FAILED");
         }
         expectError(otpVerify("not-an-email", "123456"), 400, "VALIDATION_FAILED");
+        expectError(postJson("/api/auth/otp/verify", "{\"email\":\"" + EMAIL + "\",\"code\":\"123456\"}"),
+                400, "VALIDATION_FAILED");
         expectError(resend("not-an-email"), 400, "VALIDATION_FAILED");
         expectError(postJson("/api/auth/otp/resend", "{}"), 400, "VALIDATION_FAILED");
     }
@@ -285,7 +288,7 @@ class OtpFlowTest {
 
     private ResultActions postRegister() throws Exception {
         return postJson("/api/auth/register",
-                "{\"fullName\":\"Sok Dara\",\"email\":\"" + EMAIL + "\",\"password\":\"Secret@123\"}");
+                "{\"fullName\":\"Sok Dara\",\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\"}");
     }
 
     // One time in a million the new code is the same as the old one, then the tests about the old code make no sense
@@ -310,7 +313,8 @@ class OtpFlowTest {
     }
 
     private ResultActions otpVerify(String email, String code) throws Exception {
-        return postJson("/api/auth/otp/verify", "{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}");
+        return postJson("/api/auth/otp/verify", "{\"email\":\"" + email + "\",\"code\":\"" + code
+                + "\",\"password\":\"" + PASSWORD + "\"}");
     }
 
     private ResultActions resend(String email) throws Exception {

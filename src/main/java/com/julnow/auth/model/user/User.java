@@ -72,6 +72,11 @@ public class User {
         return role == Role.ADMIN;
     }
 
+    // Nobody proved that this account is theirs, so a new register can take it over
+    public boolean isUnverifiedTenant() {
+        return role == Role.TENANT && status == UserStatus.ACTIVE && !emailVerified && !phoneVerified;
+    }
+
     public boolean isExpired(Instant now) {
         return accountExpiresAt != null && !accountExpiresAt.isAfter(now);
     }

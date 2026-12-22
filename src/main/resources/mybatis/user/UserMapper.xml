@@ -49,6 +49,11 @@
         WHERE lower(u.email) = lower(#{email})
     </select>
 
+    <select id="findByPhone" resultMap="userResult">
+        <include refid="selectUser"/>
+        WHERE u.phone = #{phone}
+    </select>
+
     <select id="findById" resultMap="userResult">
         <include refid="selectUser"/>
         WHERE u.id = #{id}
@@ -67,14 +72,6 @@
         SELECT EXISTS (SELECT 1 FROM users WHERE role = #{role})
     </select>
 
-    <select id="existsByEmail" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower(#{email}))
-    </select>
-
-    <select id="existsByPhone" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM users WHERE phone = #{phone})
-    </select>
-
     <!-- created_at and updated_at come from the column defaults -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO users (full_name, email, phone, password_hash, role, status, email_verified, phone_verified,
@@ -83,6 +80,19 @@
                 #{emailVerified}, #{phoneVerified},
                 #{username}, #{adminRole.code,jdbcType=VARCHAR}, #{accountExpiresAt})
     </insert>
+
+    <update id="replaceUnverified">
+        UPDATE users
+        SET full_name = #{fullName}, phone = #{phone,jdbcType=VARCHAR}, password_hash = #{passwordHash},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="clearPhone">
+        UPDATE users
+        SET phone = NULL, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
 
     <update id="markEmailVerified">
         UPDATE users

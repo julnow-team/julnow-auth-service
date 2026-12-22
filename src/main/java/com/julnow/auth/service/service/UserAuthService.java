@@ -9,10 +9,10 @@ import com.julnow.auth.model.dto.response.auth.token.TokenResponse;
 // Mobile sign up and the email code. See docs/api-contract.md "Mobile auth"
 public interface UserAuthService {
 
-    // Also sends the first code
+    // Also sends the code. An account with this email that was never verified is replaced
     RegisterResponse register(RegisterRequest request);
 
-    // The right code verifies the email and logs the user in
+    // The right code and password verify the email and log the user in
     TokenResponse verifyOtp(OtpVerifyRequest request);
 
     OtpResendResponse resendOtp(String email);

@@ -98,10 +98,22 @@ public class OtpServiceImpl implements OtpService {
             return;
         }
         AccountCheck.checkActive(user, clock.instant());
-        otpCodeMapper.findLatestByUser(user.getId(), OtpPurpose.VERIFY_ACCOUNT)
-                .ifPresent(last -> checkResendWait(last, OTP));
+        checkResendWait(user);
 
         sendVerifyCode(user);
+    }
+
+    @Override
+    public void checkResendWait(User user) {
+        otpCodeMapper.findLatestByUser(user.getId(), OtpPurpose.VERIFY_ACCOUNT)
+                .ifPresent(last -> checkResendWait(last, OTP));
+    }
+
+    @Override
+    public boolean hasOpenCode(User user) {
+        return otpCodeMapper.findLatestByUser(user.getId(), OtpPurpose.VERIFY_ACCOUNT)
+                .filter(last -> !last.isExpired(clock.instant()))
+                .isPresent();
     }
 
     // Only the newest code counts, so the old one is wrong after a resend

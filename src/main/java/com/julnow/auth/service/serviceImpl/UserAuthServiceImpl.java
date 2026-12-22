@@ -1,6 +1,5 @@
 package com.julnow.auth.service.serviceImpl;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -31,47 +30,40 @@ public class UserAuthServiceImpl implements UserAuthService {
     private final OtpService otpService;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordCheck passwordCheck;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     public UserAuthServiceImpl(UserMapper userMapper, OtpService otpService, JwtService jwtService,
-                               PasswordEncoder passwordEncoder, TransactionTemplate transaction, Clock clock) {
+                               PasswordEncoder passwordEncoder, PasswordCheck passwordCheck,
+                               TransactionTemplate transaction, Clock clock) {
         this.userMapper = userMapper;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
+        this.passwordCheck = passwordCheck;
         this.transaction = transaction;
         this.clock = clock;
     }
 
-    // The transaction is only around the user and the code. The check after a duplicate needs to be outside
     @Override
     public RegisterResponse register(RegisterRequest request) {
         // @Size counts characters, BCrypt counts bytes
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > AdminAuthServiceImpl.MAX_PASSWORD_BYTES) {
+        if (passwordCheck.isTooLong(request.password())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "password: is too long");
         }
 
-        String email = request.email();
         String phone = request.phone() == null ? null : PhoneNumbers.normalize(request.phone());
-        if (userMapper.existsByEmail(email)) {
-            throw emailTaken();
-        }
-        if (phone != null && userMapper.existsByPhone(phone)) {
-            throw duplicate(email);
-        }
-
-        User user = User.newTenant(request.fullName(), email, phone, passwordEncoder.encode(request.password()));
+        User user = User.newTenant(request.fullName(), request.email(), phone,
+                passwordEncoder.encode(request.password()));
+        User saved;
         try {
-            transaction.executeWithoutResult(status -> {
-                userMapper.insert(user);
-                otpService.startVerification(user);
-            });
+            saved = transaction.execute(status -> save(user));
         } catch (DuplicateKeyException e) {
-            // Another request took it after the checks above
-            throw duplicate(email);
+            // Another request took the email or phone at the same time. Now its row is there to check
+            saved = transaction.execute(status -> save(user));
         }
-        return new RegisterResponse(UserResponse.from(user), OtpService.CODE_TTL.toSeconds(),
+        return new RegisterResponse(UserResponse.from(saved), OtpService.CODE_TTL.toSeconds(),
                 OtpService.RESEND_AFTER.toSeconds());
     }
 
@@ -81,6 +73,11 @@ public class UserAuthServiceImpl implements UserAuthService {
     public TokenResponse verifyOtp(OtpVerifyRequest request) {
         User user = otpService.verifyAccount(request.email(), request.code());
         AccountCheck.checkActive(user, clock.instant());
+        // Someone else registered this email again after the user did. Their password must never be verified
+        if (!passwordCheck.matches(request.password(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "PASSWORD_CHANGED",
+                    "This is not the password of the last register, register again");
+        }
 
         userMapper.markEmailVerified(user.getId());
         userMapper.updateLastLogin(user.getId(), clock.instant());
@@ -93,9 +90,54 @@ public class UserAuthServiceImpl implements UserAuthService {
         return new OtpResendResponse(OtpService.CODE_TTL.toSeconds(), OtpService.RESEND_AFTER.toSeconds());
     }
 
-    // Looks at the email again, another request may have just taken both. The email goes first
-    private ApiException duplicate(String email) {
-        return userMapper.existsByEmail(email) ? emailTaken() : phoneTaken();
+    // Adds the user, or replaces the account with this email when nobody verified it
+    private User save(User user) {
+        User sameEmail = userMapper.findByEmail(user.getEmail()).orElse(null);
+        User samePhone = user.getPhone() == null ? null : userMapper.findByPhone(user.getPhone()).orElse(null);
+        // Always the lower id first, so two requests can't wait for each other
+        if (sameEmail != null && samePhone != null && samePhone.getId() < sameEmail.getId()) {
+            samePhone = lock(samePhone);
+            sameEmail = lock(sameEmail);
+        } else {
+            sameEmail = lock(sameEmail);
+            samePhone = lock(samePhone);
+        }
+
+        if (sameEmail != null) {
+            if (!sameEmail.isUnverifiedTenant()) {
+                throw emailTaken();
+            }
+            otpService.checkResendWait(sameEmail);
+        }
+        freePhone(user.getPhone(), samePhone, sameEmail);
+
+        if (sameEmail == null) {
+            userMapper.insert(user);
+            otpService.startVerification(user);
+            return user;
+        }
+        userMapper.replaceUnverified(sameEmail.getId(), user.getFullName(), user.getPhone(), user.getPasswordHash());
+        otpService.startVerification(sameEmail);
+        return userMapper.findById(sameEmail.getId()).orElseThrow();
+    }
+
+    private User lock(User user) {
+        return user == null ? null : userMapper.findByIdForUpdate(user.getId()).orElse(null);
+    }
+
+    // A sign up that nobody finished must not keep a phone forever
+    private void freePhone(String phone, User holder, User sameEmail) {
+        // The holder may have lost the phone while we waited for the lock
+        if (holder == null || !phone.equals(holder.getPhone())) {
+            return;
+        }
+        if (sameEmail != null && holder.getId().equals(sameEmail.getId())) {
+            return;
+        }
+        if (!holder.isUnverifiedTenant() || otpService.hasOpenCode(holder)) {
+            throw phoneTaken();
+        }
+        userMapper.clearPhone(holder.getId());
     }
 
     private static ApiException emailTaken() {
