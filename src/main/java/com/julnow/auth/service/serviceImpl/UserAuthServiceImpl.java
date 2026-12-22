@@ -41,7 +41,7 @@ public class UserAuthServiceImpl implements UserAuthService {
             throw emailTaken();
         }
         if (phone != null && userMapper.existsByPhone(phone)) {
-            throw phoneTaken();
+            throw duplicate(email);
         }
 
         User user = User.newTenant(request.fullName(), email, phone, passwordEncoder.encode(request.password()));
@@ -49,9 +49,14 @@ public class UserAuthServiceImpl implements UserAuthService {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
             // Another request took it after the checks above
-            throw userMapper.existsByEmail(email) ? emailTaken() : phoneTaken();
+            throw duplicate(email);
         }
         return UserResponse.from(user);
+    }
+
+    // Looks at the email again, another request may have just taken both. The email goes first
+    private ApiException duplicate(String email) {
+        return userMapper.existsByEmail(email) ? emailTaken() : phoneTaken();
     }
 
     private static ApiException emailTaken() {

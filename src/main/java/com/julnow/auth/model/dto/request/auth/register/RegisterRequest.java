@@ -9,7 +9,8 @@ import com.julnow.auth.common.PhoneNumbers;
 
 // phone is optional
 public record RegisterRequest(
-        @NotBlank @Size(max = 100) String fullName,
+        @NotBlank @Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*", message = "has a character that is not allowed")
+        String fullName,
         @NotBlank @Email @Size(max = 150) String email,
         @Pattern(regexp = PhoneNumbers.PATTERN, message = "must be a Cambodian phone number") String phone,
         @NotBlank @Size(min = 8, max = 72) String password) {

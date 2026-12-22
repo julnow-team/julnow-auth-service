@@ -70,7 +70,8 @@
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO users (full_name, email, phone, password_hash, role, status, email_verified, phone_verified,
                            username, admin_role_code, account_expires_at)
-        VALUES (#{fullName}, #{email}, #{phone,jdbcType=VARCHAR}, #{passwordHash}, #{role}, #{status}, #{emailVerified}, #{phoneVerified},
+        VALUES (#{fullName}, #{email}, #{phone,jdbcType=VARCHAR}, #{passwordHash}, #{role}, #{status},
+                #{emailVerified}, #{phoneVerified},
                 #{username}, #{adminRole.code,jdbcType=VARCHAR}, #{accountExpiresAt})
     </insert>
 

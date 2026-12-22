@@ -157,6 +157,8 @@ class RegisterFlowTest {
                 "",
                 "{}",
                 body(" ", EMAIL, null, PASSWORD),
+                // Postgres can not save this character
+                body("Da\\u0000ra", EMAIL, null, PASSWORD),
                 body("Dara", null, null, PASSWORD),
                 body("Dara", "not-an-email", null, PASSWORD),
                 body("Dara", EMAIL, "12345", PASSWORD),
