@@ -16,7 +16,7 @@ Start the database first (`docker compose up -d postgres` in julnow-infra), then
 ## Demo users (dev only)
 
 With the `dev` profile, `config/DemoUserSeeder` adds these users when their email is not there yet.
-A user that is already there is never changed. Nobody here is a real person.
+A user that is already there is never changed, only the trial of the two owners starts again. Nobody here is a real person.
 
 | Email | Role | Id |
 |---|---|---|
@@ -28,7 +28,9 @@ A user that is already there is never changed. Nobody here is a real person.
 
 Password for all of them: `JulnowDemo2027`. **Only for your own laptop**, never use it on a real server.
 
-- The emails are verified, so they can log in right away. The trial of the owners ends 14 days after they are added.
+- The emails are verified, so they can log in right away.
+- Every start of auth-service sets the trial of the owners to 14 days from now. Only when the id and the email are the
+  ones above and the plan is still TRIAL with status TRIALING.
 - The demo listings in listing-service belong to the owner ids 1001 and 1002, that is why these two are fixed.
   If another user already has one of these ids, the log shows a warning and that owner is not added.
   The same when the email of the owner is already there with another id: a warning, nothing is added, and the demo

@@ -108,6 +108,62 @@ class DemoUserSeederTest {
     }
 
     @Test
+    void everyRunStartsTheTrialAgain() {
+        seeder.run(null);
+        endTrialsOn("2027-01-06T08:00:00Z");
+        List<Map<String, Object>> users = demoUsers();
+
+        seeder.run(null);
+
+        List<Map<String, Object>> trials = demoSubscriptions();
+        assertEquals(2, trials.size());
+        for (Map<String, Object> trial : trials) {
+            Instant start = ((Timestamp) trial.get("started_at")).toInstant();
+            Instant end = ((Timestamp) trial.get("current_period_end")).toInstant();
+            assertTrue(Duration.between(start, Instant.now()).abs().toMinutes() < 5);
+            assertEquals(start.plus(Duration.ofDays(14)), end);
+            assertEquals("TRIAL", trial.get("plan_code"));
+            assertEquals("TRIALING", trial.get("status"));
+        }
+        assertEquals(users, demoUsers());
+    }
+
+    @Test
+    void otherPlansAndStatusesAreNotChanged() {
+        seeder.run(null);
+        endTrialsOn("2027-01-06T08:00:00Z");
+        for (String change : List.of("plan_code = 'TRIAL', status = 'ACTIVE'", "plan_code = 'TRIAL', status = 'PAST_DUE'",
+                "plan_code = 'TRIAL', status = 'CANCELLED'", "plan_code = 'TRIAL', status = 'EXPIRED'",
+                "plan_code = 'PRO', status = 'ACTIVE'", "plan_code = 'PRO', status = 'TRIALING'")) {
+            jdbc.update("update subscriptions set " + change + " where user_id in (1001, 1002)");
+            List<Map<String, Object>> before = demoSubscriptions();
+
+            seeder.run(null);
+
+            assertEquals(before, demoSubscriptions());
+        }
+    }
+
+    // A real user with a demo id, a demo email with another id, and a normal owner
+    @Test
+    void trialsOfOtherUsersAreNotChanged() {
+        jdbc.update("insert into users (id, full_name, email, password_hash, role) overriding system value values "
+                + "(1001, 'Real User', 'real@seeder.test', 'hash', 'OWNER'), "
+                + "(1005, 'Vuthy', 'owner.vuthy@example.com', 'hash', 'OWNER'), "
+                + "(1006, 'Normal Owner', 'normal@seeder.test', 'hash', 'OWNER')");
+        jdbc.update("insert into subscriptions (user_id, plan_code, status, started_at, current_period_end) "
+                + "select id, 'TRIAL', 'TRIALING', '2026-12-23T08:00:00Z', '2027-01-06T08:00:00Z' from users "
+                + "where id in (1001, 1005, 1006)");
+        String query = "select * from subscriptions where user_id between 1001 and 1006 order by user_id";
+        List<Map<String, Object>> before = jdbc.queryForList(query);
+
+        seeder.run(null);
+
+        assertEquals(3, before.size());
+        assertEquals(before, jdbc.queryForList(query));
+    }
+
+    @Test
     void secondRunKeepsWhatChanged() {
         seeder.run(null);
         jdbc.update("update users set password_hash = 'changed', status = 'SUSPENDED' where id = 1001");
@@ -116,12 +172,12 @@ class DemoUserSeederTest {
         jdbc.update("update subscriptions set status = 'EXPIRED', started_at = '2026-01-01T00:00:00Z', "
                 + "current_period_end = '2026-01-15T00:00:00Z' where user_id = 1001");
         List<Map<String, Object>> users = demoUsers();
-        List<Map<String, Object>> subscriptions = demoSubscriptions();
+        Map<String, Object> ended = demoSubscriptions().getFirst();
 
         seeder.run(null);
 
         assertEquals(users, demoUsers());
-        assertEquals(subscriptions, demoSubscriptions());
+        assertEquals(ended, demoSubscriptions().getFirst());
     }
 
     @Test
@@ -197,6 +253,11 @@ class DemoUserSeederTest {
 
     private List<Map<String, Object>> demoSubscriptions() {
         return jdbc.queryForList("select * from subscriptions where user_id in (1001, 1002) order by user_id");
+    }
+
+    private void endTrialsOn(String end) {
+        jdbc.update("update subscriptions set started_at = '2026-12-23T08:00:00Z', current_period_end = ? "
+                + "where user_id in (1001, 1002)", Timestamp.from(Instant.parse(end)));
     }
 
     private String roleOf(long id) {

@@ -66,7 +66,9 @@ public class DemoUserSeeder implements ApplicationRunner {
             if (sameEmail.get().getId() != owner.id()) {
                 log.warn("{} has id {}, not {}. The demo listings of owner {} have no real owner",
                         owner.email(), sameEmail.get().getId(), owner.id(), owner.id());
+                return;
             }
+            restartTrial(owner);
             return;
         }
         if (userMapper.findById(owner.id()).isPresent()) {
@@ -84,6 +86,19 @@ public class DemoUserSeeder implements ApplicationRunner {
         // The same way a tenant becomes an owner in the app, so the trial is the same too
         ownerUpgradeService.upgrade(owner.id());
         log.info("Added the demo owner {}", owner.email());
+    }
+
+    // Every start gives a new full trial, so it never ends in the middle of a demo. Paid or ended plans stay
+    private void restartTrial(DemoOwner owner) {
+        int updated = jdbcTemplate.update("""
+                UPDATE subscriptions s
+                SET started_at = NOW(), current_period_end = NOW() + make_interval(days => p.trial_days)
+                FROM plans p
+                WHERE p.code = s.plan_code AND s.user_id = ? AND s.plan_code = 'TRIAL' AND s.status = 'TRIALING'""",
+                owner.id());
+        if (updated > 0) {
+            log.info("Started the trial of the demo owner {} again", owner.email());
+        }
     }
 
     private void addTenant(DemoTenant tenant) {
