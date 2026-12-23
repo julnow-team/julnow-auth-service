@@ -92,4 +92,21 @@
         AND u.id = #{id}
     </select>
 
+    <!-- One row per user, a user has at most one subscription -->
+    <select id="countStats" resultType="com.julnow.auth.model.user.UserStats">
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE u.created_at &lt; #{before}) AS total_before,
+               COUNT(*) FILTER (WHERE u.role = 'TENANT') AS tenants,
+               COUNT(*) FILTER (WHERE u.role = 'TENANT' AND u.created_at &lt; #{before}) AS tenants_before,
+               COUNT(*) FILTER (WHERE u.role = 'OWNER') AS owners,
+               COUNT(*) FILTER (WHERE u.role = 'OWNER' AND u.created_at &lt; #{before}) AS owners_before,
+               COUNT(*) FILTER (WHERE s.status = 'ACTIVE') AS paid,
+               COUNT(*) FILTER (WHERE s.status = 'TRIALING') AS on_trial,
+               COUNT(*) FILTER (WHERE s.status = 'PAST_DUE') AS late,
+               COUNT(*) FILTER (WHERE u.status = 'SUSPENDED') AS suspended
+        FROM users u
+        LEFT JOIN subscriptions s ON s.user_id = u.id
+        WHERE u.status &lt;&gt; 'DELETED'
+    </select>
+
 </mapper>

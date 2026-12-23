@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.julnow.auth.model.dto.request.user.UserStatusRequest;
 import com.julnow.auth.model.dto.response.PageResponse;
 import com.julnow.auth.model.dto.response.user.AdminUserResponse;
+import com.julnow.auth.model.dto.response.user.UserStatsResponse;
 import com.julnow.auth.model.subscription.BillingStatus;
 import com.julnow.auth.model.subscription.PlanFilter;
 import com.julnow.auth.model.user.Role;
@@ -48,6 +49,12 @@ public class AdminUserController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(50) int size) {
         return adminUserService.findAll(new UserFilter(q, role, status, trust, plan, billing), page, size);
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('USERS_VIEW')")
+    public UserStatsResponse stats() {
+        return adminUserService.stats();
     }
 
     // The admin id comes from the login, never from the body

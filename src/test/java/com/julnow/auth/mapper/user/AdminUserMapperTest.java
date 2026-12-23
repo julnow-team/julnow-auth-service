@@ -30,6 +30,7 @@ import com.julnow.auth.model.subscription.SubscriptionStatus;
 import com.julnow.auth.model.user.Role;
 import com.julnow.auth.model.user.UserFilter;
 import com.julnow.auth.model.user.UserListItem;
+import com.julnow.auth.model.user.UserStats;
 import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.model.user.UserTrust;
 
@@ -233,6 +234,37 @@ class AdminUserMapperTest {
         assertEquals(BillingStatus.PAID, item(owner).getBilling());
         assertEquals(List.of(owner), find(byBilling(BillingStatus.PAID)));
         assertEquals(List.of(), find(byBilling(BillingStatus.FAILED)));
+    }
+
+    @Test
+    void statsLeaveOutDeletedUsers() {
+        TestUsers.addSubscription(jdbc, owner, "PRO", "ACTIVE");
+        Instant now = Instant.now();
+        UserStats before = adminUserMapper.countStats(now);
+
+        set(owner, "status = 'DELETED'");
+        set(tenant, "status = 'SUSPENDED'");
+        // Another time, or MyBatis answers from its cache
+        UserStats after = adminUserMapper.countStats(now.plusSeconds(1));
+
+        assertEquals(before.getTotal() - 1, after.getTotal());
+        assertEquals(before.getOwners() - 1, after.getOwners());
+        assertEquals(before.getPaid() - 1, after.getPaid());
+        assertEquals(before.getTenants(), after.getTenants());
+        assertEquals(before.getSuspended() + 1, after.getSuspended());
+    }
+
+    @Test
+    void statsBeforeCountsOnlyOlderUsers() {
+        // No real user is this old
+        set(tenant, "created_at = '1999-12-31T00:00:00Z'");
+        set(owner, "created_at = '2000-01-02T00:00:00Z'");
+
+        UserStats stats = adminUserMapper.countStats(Instant.parse("2000-01-01T00:00:00Z"));
+
+        assertEquals(1, stats.getTotalBefore());
+        assertEquals(1, stats.getTenantsBefore());
+        assertEquals(0, stats.getOwnersBefore());
     }
 
     // Postgres stops the transaction after an error, so each value is its own test

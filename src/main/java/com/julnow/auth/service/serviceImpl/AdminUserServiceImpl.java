@@ -1,6 +1,8 @@
 package com.julnow.auth.service.serviceImpl;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -18,8 +20,14 @@ import com.julnow.auth.model.audit.AuditTargetType;
 import com.julnow.auth.model.dto.request.user.UserStatusRequest;
 import com.julnow.auth.model.dto.response.PageResponse;
 import com.julnow.auth.model.dto.response.user.AdminUserResponse;
+import com.julnow.auth.model.dto.response.user.LateStatResponse;
+import com.julnow.auth.model.dto.response.user.PaidStatResponse;
+import com.julnow.auth.model.dto.response.user.StatResponse;
+import com.julnow.auth.model.dto.response.user.UserStatsResponse;
+import com.julnow.auth.model.subscription.Subscription;
 import com.julnow.auth.model.user.User;
 import com.julnow.auth.model.user.UserFilter;
+import com.julnow.auth.model.user.UserStats;
 import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.service.service.AdminAuthService;
 import com.julnow.auth.service.service.AdminUserService;
@@ -55,6 +63,20 @@ public class AdminUserServiceImpl implements AdminUserService {
                 .map(AdminUserResponse::from)
                 .toList();
         return PageResponse.of(items, page, size, adminUserMapper.countAll(filter));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserStatsResponse stats() {
+        Instant now = clock.instant();
+        UserStats stats = adminUserMapper.countStats(now.minus(30, ChronoUnit.DAYS));
+        return new UserStatsResponse(now,
+                StatResponse.of(stats.getTotal(), stats.getTotalBefore()),
+                StatResponse.of(stats.getTenants(), stats.getTenantsBefore()),
+                StatResponse.of(stats.getOwners(), stats.getOwnersBefore()),
+                new PaidStatResponse(stats.getPaid(), null, stats.getOnTrial()),
+                new LateStatResponse(stats.getLate(), Subscription.GRACE_DAYS),
+                stats.getSuspended());
     }
 
     @Override
