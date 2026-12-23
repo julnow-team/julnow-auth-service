@@ -37,6 +37,7 @@ class PublicPathsTest {
 
     private static final List<String> PROTECTED_PATHS = List.of(
             "/api/auth/upgrade-to-owner",
+            "/api/auth/me",
             "/api/auth/anything",
             "/api/auth/otp/anything",
             "/api/auth/register/anything",

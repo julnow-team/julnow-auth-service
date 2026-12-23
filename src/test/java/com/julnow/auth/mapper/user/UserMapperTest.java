@@ -154,6 +154,44 @@ class UserMapperTest {
     }
 
     @Test
+    void updateProfileCanClearThePhone() {
+        User tenant = User.newTenant("Old Name", "mapper.tenant@julnow.test", "+85510000001", "hash");
+        userMapper.insert(tenant);
+
+        userMapper.updateProfile(tenant.getId(), "New Name", "+85510000002", "Phnom Penh", "Hello");
+        User user = userMapper.findById(tenant.getId()).orElseThrow();
+        assertEquals("New Name", user.getFullName());
+        assertEquals("+85510000002", user.getPhone());
+        assertEquals("Phnom Penh", user.getLocation());
+        assertEquals("Hello", user.getBio());
+
+        userMapper.updateProfile(tenant.getId(), "New Name", null, null, null);
+        user = userMapper.findById(tenant.getId()).orElseThrow();
+        assertNull(user.getPhone());
+        assertNull(user.getLocation());
+        assertNull(user.getBio());
+        assertEquals("mapper.tenant@julnow.test", user.getEmail());
+    }
+
+    @Test
+    void anonymizeChangesOnlyOneUser() {
+        User tenant = User.newTenant("Old Name", "mapper.tenant@julnow.test", "+85510000001", "old");
+        User other = User.newTenant("Other Name", "mapper.other@julnow.test", "+85510000002", "other");
+        userMapper.insert(tenant);
+        userMapper.insert(other);
+
+        userMapper.anonymize(tenant.getId(), "deleted@deleted.invalid", "new");
+
+        User user = userMapper.findById(tenant.getId()).orElseThrow();
+        assertEquals(UserStatus.DELETED, user.getStatus());
+        assertEquals("Deleted user", user.getFullName());
+        assertEquals("deleted@deleted.invalid", user.getEmail());
+        assertEquals("new", user.getPasswordHash());
+        assertNull(user.getPhone());
+        assertEquals("Other Name", userMapper.findById(other.getId()).orElseThrow().getFullName());
+    }
+
+    @Test
     void lockedUserComesWithoutTheAdminRole() {
         User user = userMapper.findByIdForUpdate(admin.getId()).orElseThrow();
 

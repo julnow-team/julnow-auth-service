@@ -94,6 +94,24 @@
         WHERE id = #{id}
     </update>
 
+    <!-- phone_verified stays only when the phone is the same as before -->
+    <update id="updateProfile">
+        UPDATE users
+        SET full_name = #{fullName},
+            phone_verified = phone_verified AND phone IS NOT DISTINCT FROM #{phone,jdbcType=VARCHAR},
+            phone = #{phone,jdbcType=VARCHAR}, location = #{location,jdbcType=VARCHAR},
+            bio = #{bio,jdbcType=VARCHAR}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="anonymize">
+        UPDATE users
+        SET status = 'DELETED', full_name = 'Deleted user', email = #{email}, phone = NULL,
+            password_hash = #{passwordHash}, email_verified = FALSE, phone_verified = FALSE,
+            avatar_url = NULL, location = NULL, bio = NULL, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
     <update id="markEmailVerified">
         UPDATE users
         SET email_verified = TRUE, updated_at = NOW()

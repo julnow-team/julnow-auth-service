@@ -94,6 +94,20 @@ class OtpCodeMapperTest {
     }
 
     @Test
+    void deleteByUserIdKeepsTheCodesOfOthers() {
+        User tenant = User.newTenant("Otp Tenant", "otp.tenant@julnow.test", null, "hash");
+        userMapper.insert(tenant);
+        otpCodeMapper.insert(OtpCode.verifyAccount(tenant, "first", now, now.plusSeconds(300)));
+        otpCodeMapper.insert(OtpCode.verifyAccount(tenant, "second", now, now.plusSeconds(300)));
+        insertCode("mfa");
+
+        otpCodeMapper.deleteByUserId(tenant.getId());
+
+        assertTrue(otpCodeMapper.findLatestByUser(tenant.getId(), OtpPurpose.VERIFY_ACCOUNT).isEmpty());
+        assertTrue(otpCodeMapper.findLatestForUpdate(TOKEN_HASH).isPresent());
+    }
+
+    @Test
     void wrongTriesAndUsedAreSaved() {
         OtpCode otp = insertCode("code");
 

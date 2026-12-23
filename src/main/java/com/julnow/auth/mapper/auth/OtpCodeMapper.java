@@ -26,4 +26,6 @@ public interface OtpCodeMapper {
     void updateAttempts(@Param("id") Long id, @Param("attempts") int attempts);
 
     void markUsed(@Param("id") Long id, @Param("usedAt") Instant usedAt);
+
+    void deleteByUserId(Long userId);
 }

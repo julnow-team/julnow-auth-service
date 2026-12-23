@@ -38,6 +38,13 @@ public interface UserMapper {
 
     void clearPhone(Long id);
 
+    // A new phone is not verified
+    void updateProfile(@Param("id") Long id, @Param("fullName") String fullName, @Param("phone") String phone,
+                       @Param("location") String location, @Param("bio") String bio);
+
+    // Status DELETED, and no personal data stays in the row
+    void anonymize(@Param("id") Long id, @Param("email") String email, @Param("passwordHash") String passwordHash);
+
     void markEmailVerified(Long id);
 
     void updateRole(@Param("id") Long id, @Param("role") Role role);
