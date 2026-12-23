@@ -109,4 +109,26 @@
         WHERE u.status &lt;&gt; 'DELETED'
     </select>
 
+    <select id="countOverview" resultType="com.julnow.auth.model.user.OverviewStats">
+        SELECT COUNT(*) FILTER (WHERE u.role IN ('TENANT', 'OWNER') AND u.created_at &gt;= #{since}) AS signups,
+               COUNT(*) FILTER (WHERE s.started_at &gt;= #{since}) AS started_trial,
+               COUNT(*) FILTER (WHERE s.status = 'TRIALING' AND s.current_period_end &gt; #{now}
+                                  AND s.current_period_end &lt;= #{until}) AS trials_ending
+        FROM users u
+        LEFT JOIN subscriptions s ON s.user_id = u.id
+        WHERE u.status &lt;&gt; 'DELETED'
+    </select>
+
+    <!-- A trial is counted as TRIAL, a paid subscription under its own plan -->
+    <select id="countPlans" resultType="com.julnow.auth.model.subscription.PlanCount">
+        SELECT p.code, p.price_monthly AS price, COUNT(s.plan) AS count
+        FROM plans p
+        LEFT JOIN (SELECT CASE s.status WHEN 'TRIALING' THEN 'TRIAL' WHEN 'ACTIVE' THEN s.plan_code END AS plan
+                   FROM subscriptions s
+                   JOIN users u ON u.id = s.user_id
+                   WHERE u.status &lt;&gt; 'DELETED') s ON s.plan = p.code
+        GROUP BY p.code, p.price_monthly
+        ORDER BY p.price_monthly DESC
+    </select>
+
 </mapper>

@@ -119,6 +119,32 @@ class AdminUserStatsTest {
     }
 
     @Test
+    void ownersChangeIsAgainstTheOwnersOf30DaysAgo() throws Exception {
+        jdbc.update("update users set status = 'DELETED'");
+        long old = TestUsers.insert(jdbc, "T74x Old Owner", "OWNER");
+        jdbc.update("update users set created_at = now() - interval '31 days' where id = ?", old);
+        TestUsers.insert(jdbc, "T74x New Owner", "OWNER");
+
+        JsonNode json = stats();
+        assertEquals(2, json.at("/owners/value").asInt());
+        assertEquals("100.0", json.at("/owners/change").asString());
+    }
+
+    @Test
+    void endedSubscriptionsAreOnlyCountedAsOwners() throws Exception {
+        JsonNode before = stats();
+
+        TestUsers.addSubscription(jdbc, TestUsers.insert(jdbc, "T74x Expired", "OWNER"), "TRIAL", "EXPIRED");
+        TestUsers.addSubscription(jdbc, TestUsers.insert(jdbc, "T74x Cancelled", "OWNER"), "PRO", "CANCELLED");
+
+        JsonNode after = stats();
+        assertEquals(2, difference(before, after, "/owners/value"));
+        assertEquals(0, difference(before, after, "/paidSubscriptions/value"));
+        assertEquals(0, difference(before, after, "/paidSubscriptions/onTrial"));
+        assertEquals(0, difference(before, after, "/lateOwners/value"));
+    }
+
+    @Test
     void onlyAdminsWithThePermission() throws Exception {
         expectError(get(STATS), 401, "UNAUTHORIZED");
         expectError(user(get(STATS), "TENANT", "USERS_VIEW"), 403, "FORBIDDEN");
