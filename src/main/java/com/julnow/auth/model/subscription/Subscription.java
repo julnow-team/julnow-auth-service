@@ -6,6 +6,9 @@ import java.time.temporal.ChronoUnit;
 // One row per owner. A payment moves the same row
 public class Subscription {
 
+    // Days to pay after the period ends, before the listings are paused
+    public static final int GRACE_DAYS = 3;
+
     private Long id;
 
     private Long userId;
