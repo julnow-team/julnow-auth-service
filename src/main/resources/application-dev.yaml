@@ -6,6 +6,9 @@ julnow:
     username: admin
     email: admin@julnow.com
     password: Admin@123
+  # Demo owners and tenants (config/DemoUserSeeder)
+  demo:
+    password: JulnowDemo2027
 
 # Shows the SQL and its parameters from the MyBatis mappers
 logging:
