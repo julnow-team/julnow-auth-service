@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.user.AdminUserMapper">
+
+    <!-- Null for admins. Only an open report on the user counts, not one on a listing -->
+    <sql id="trust">
+        CASE
+            WHEN u.role = 'ADMIN' THEN NULL
+            WHEN EXISTS (SELECT 1
+                         FROM reports r
+                         WHERE r.target_type = 'USER' AND r.target_id = u.id
+                           AND r.status IN ('OPEN', 'REVIEWING', 'ESCALATED')) THEN 'FLAGGED'
+            WHEN u.email_verified OR u.phone_verified THEN 'VERIFIED'
+            ELSE 'UNVERIFIED'
+        END
+    </sql>
+
+    <!-- Null when there is no invoice or it is REFUNDED -->
+    <sql id="billing">
+        CASE
+            WHEN i.status IN ('PAID', 'FAILED') THEN i.status
+            WHEN i.status = 'PENDING' AND s.status = 'PAST_DUE' THEN 'PAST_DUE'
+            WHEN i.status = 'PENDING' THEN 'UNPAID'
+        END
+    </sql>
+
+    <!-- At most one subscription per user, i is its last invoice -->
+    <sql id="users">
+        FROM users u
+        LEFT JOIN subscriptions s ON s.user_id = u.id
+        LEFT JOIN plans p ON p.code = s.plan_code
+        LEFT JOIN LATERAL (SELECT status
+                           FROM invoices
+                           WHERE subscription_id = s.id
+                           ORDER BY created_at DESC, id DESC
+                           LIMIT 1) i ON TRUE
+        WHERE u.status &lt;&gt; 'DELETED'
+    </sql>
+
+    <!-- Shared by the list and the count, so the total always matches the items -->
+    <sql id="filteredUsers">
+        <include refid="users"/>
+        <if test="filter.keyword != null">
+            AND (u.full_name ILIKE '%' || #{filter.keyword} || '%' OR u.email ILIKE '%' || #{filter.keyword} || '%')
+        </if>
+        <if test="filter.role != null">
+            AND u.role = #{filter.role}
+        </if>
+        <if test="filter.status != null">
+            AND u.status = #{filter.status}
+        </if>
+        <if test="filter.trust != null">
+            AND <include refid="trust"/> = #{filter.trust}
+        </if>
+        <choose>
+            <when test="filter.withoutPlan">
+                AND s.id IS NULL
+            </when>
+            <when test="filter.plan != null">
+                AND s.plan_code = #{filter.plan}
+            </when>
+        </choose>
+        <if test="filter.billing != null">
+            AND <include refid="billing"/> = #{filter.billing}
+        </if>
+    </sql>
+
+    <sql id="columns">
+        u.id, u.full_name, u.email, u.phone, u.avatar_url, u.role, u.status,
+        <include refid="trust"/> AS trust,
+        s.plan_code, p.name AS plan_name, s.status AS plan_status,
+        s.current_period_end AS plan_ends_at, s.grace_until AS plan_grace_until,
+        <include refid="billing"/> AS billing,
+        u.last_login_at, u.created_at
+    </sql>
+
+    <select id="findAll" resultType="com.julnow.auth.model.user.UserListItem">
+        SELECT <include refid="columns"/>
+        <include refid="filteredUsers"/>
+        ORDER BY u.created_at DESC, u.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        <include refid="filteredUsers"/>
+    </select>
+
+    <select id="findById" resultType="com.julnow.auth.model.user.UserListItem">
+        SELECT <include refid="columns"/>
+        <include refid="users"/>
+        AND u.id = #{id}
+    </select>
+
+</mapper>

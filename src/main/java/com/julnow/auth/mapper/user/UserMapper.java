@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 
 import com.julnow.auth.model.user.Role;
 import com.julnow.auth.model.user.User;
+import com.julnow.auth.model.user.UserStatus;
 
 // SQL is in resources/mybatis/user/UserMapper.xml
 @Mapper
@@ -40,6 +41,8 @@ public interface UserMapper {
     void markEmailVerified(Long id);
 
     void updateRole(@Param("id") Long id, @Param("role") Role role);
+
+    void updateStatus(@Param("id") Long id, @Param("status") UserStatus status);
 
     void updateLastLogin(@Param("id") Long id, @Param("lastLoginAt") Instant lastLoginAt);
 
