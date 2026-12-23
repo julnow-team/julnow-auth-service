@@ -184,6 +184,13 @@ class UserMapperTest {
     }
 
     @Test
+    void updateStatus() {
+        userMapper.updateStatus(admin.getId(), UserStatus.SUSPENDED);
+
+        assertEquals(UserStatus.SUSPENDED, userMapper.findById(admin.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
     void updateLastLogin() {
         // Postgres keeps microseconds
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

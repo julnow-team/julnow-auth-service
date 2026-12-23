@@ -106,6 +106,12 @@
         WHERE id = #{id}
     </update>
 
+    <update id="updateStatus">
+        UPDATE users
+        SET status = #{status}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
     <update id="updateLastLogin">
         UPDATE users
         SET last_login_at = #{lastLoginAt}, updated_at = NOW()
