@@ -34,17 +34,19 @@ public class UserAuthServiceImpl implements UserAuthService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final PasswordCheck passwordCheck;
+    private final PhoneCheck phoneCheck;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     public UserAuthServiceImpl(UserMapper userMapper, OtpService otpService, JwtService jwtService,
                                PasswordEncoder passwordEncoder, PasswordCheck passwordCheck,
-                               TransactionTemplate transaction, Clock clock) {
+                               PhoneCheck phoneCheck, TransactionTemplate transaction, Clock clock) {
         this.userMapper = userMapper;
         this.otpService = otpService;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.passwordCheck = passwordCheck;
+        this.phoneCheck = phoneCheck;
         this.transaction = transaction;
         this.clock = clock;
     }
@@ -137,7 +139,7 @@ public class UserAuthServiceImpl implements UserAuthService {
             }
             otpService.checkResendWait(sameEmail);
         }
-        freePhone(user.getPhone(), samePhone, sameEmail);
+        phoneCheck.freePhone(user.getPhone(), samePhone, sameEmail == null ? null : sameEmail.getId());
 
         if (sameEmail == null) {
             userMapper.insert(user);
@@ -153,26 +155,7 @@ public class UserAuthServiceImpl implements UserAuthService {
         return user == null ? null : userMapper.findByIdForUpdate(user.getId()).orElse(null);
     }
 
-    // A sign up that nobody finished must not keep a phone forever
-    private void freePhone(String phone, User holder, User sameEmail) {
-        // The holder may have lost the phone while we waited for the lock
-        if (holder == null || !phone.equals(holder.getPhone())) {
-            return;
-        }
-        if (sameEmail != null && holder.getId().equals(sameEmail.getId())) {
-            return;
-        }
-        if (!holder.isUnverifiedTenant() || otpService.hasOpenCode(holder)) {
-            throw phoneTaken();
-        }
-        userMapper.clearPhone(holder.getId());
-    }
-
     private static ApiException emailTaken() {
         return new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This email already has an account");
-    }
-
-    private static ApiException phoneTaken() {
-        return new ApiException(HttpStatus.CONFLICT, "PHONE_TAKEN", "This phone number already has an account");
     }
 }
