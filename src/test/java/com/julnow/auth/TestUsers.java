@@ -49,10 +49,12 @@ public final class TestUsers {
                 + "values (?, ?, now() + interval '30 days')", userId, hash);
     }
 
-    // Audit logs, invoices and subscriptions first, their foreign keys don't cascade
+    // Audit logs, payments, invoices and subscriptions first, their foreign keys don't cascade
     public static void deleteAll(JdbcTemplate jdbc) {
         String ids = "(select id from users where email like '%@users.test')";
         jdbc.update("delete from audit_logs where admin_id in " + ids);
+        jdbc.update("delete from payments where invoice_id in (select i.id from invoices i "
+                + "join subscriptions s on s.id = i.subscription_id where s.user_id in " + ids + ")");
         jdbc.update("delete from invoices where subscription_id in "
                 + "(select id from subscriptions where user_id in " + ids + ")");
         jdbc.update("delete from subscriptions where user_id in " + ids);

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.outbox.OutboxMapper">
+
+    <select id="findAll" resultType="com.julnow.auth.model.outbox.OutboxEmail">
+        SELECT id, user_id, to_email, type, subject, body, created_at
+        FROM outbox
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM outbox
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO outbox (user_id, to_email, type, subject, body)
+        VALUES (#{userId}, #{toEmail}, #{type}, #{subject}, #{body})
+    </insert>
+
+</mapper>

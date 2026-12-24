@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.payment.PaymentMethodMapper">
+
+    <sql id="columns">id, user_id, brand, last4, is_default, created_at</sql>
+
+    <select id="findByUserId" resultType="com.julnow.auth.model.payment.PaymentMethod">
+        SELECT <include refid="columns"/>
+        FROM payment_methods
+        WHERE user_id = #{userId}
+        ORDER BY is_default DESC, id DESC
+    </select>
+
+    <select id="findById" resultType="com.julnow.auth.model.payment.PaymentMethod">
+        SELECT <include refid="columns"/>
+        FROM payment_methods
+        WHERE id = #{id} AND user_id = #{userId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
+        INSERT INTO payment_methods (user_id, brand, last4, is_default)
+        VALUES (#{userId}, #{brand}, #{last4}, #{isDefault})
+    </insert>
+
+    <update id="clearDefault">
+        UPDATE payment_methods
+        SET is_default = FALSE
+        WHERE user_id = #{userId} AND is_default
+    </update>
+
+    <update id="setDefault">
+        UPDATE payment_methods
+        SET is_default = TRUE
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM payment_methods
+        WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+</mapper>

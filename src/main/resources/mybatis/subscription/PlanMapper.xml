@@ -5,11 +5,12 @@
     <resultMap id="planResult" type="com.julnow.auth.model.subscription.Plan">
         <id property="code" column="code"/>
         <result property="name" column="name"/>
+        <result property="priceMonthly" column="price_monthly"/>
         <result property="trialDays" column="trial_days"/>
     </resultMap>
 
     <select id="findByCode" resultMap="planResult">
-        SELECT code, name, trial_days
+        SELECT code, name, price_monthly, trial_days
         FROM plans
         WHERE code = #{code}
     </select>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.payment.PaymentMapper">
+
+    <select id="findByInvoiceId" resultType="com.julnow.auth.model.payment.Payment">
+        SELECT id, invoice_id, amount, status, failure_code, brand, last4, reference, created_at
+        FROM payments
+        WHERE invoice_id = #{invoiceId}
+        ORDER BY id DESC
+    </select>
+
+    <insert id="insert">
+        INSERT INTO payments (invoice_id, amount, status, failure_code, brand, last4, reference)
+        VALUES (#{invoiceId}, #{amount}, #{status}, #{failureCode,jdbcType=VARCHAR}, #{brand}, #{last4}, #{reference})
+    </insert>
+
+</mapper>
