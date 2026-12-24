@@ -67,6 +67,8 @@ class DemoUserSeederTest {
     void removeDemoUsers() {
         String ids = "(select id from users where id between 1001 and 1010 or email in " + DEMO_EMAILS + ")";
         jdbc.update("delete from audit_logs where admin_id in " + ids);
+        jdbc.update("delete from payments where invoice_id in (select i.id from invoices i "
+                + "join subscriptions s on s.id = i.subscription_id where s.user_id in " + ids + ")");
         jdbc.update("delete from invoices where subscription_id in "
                 + "(select id from subscriptions where user_id in " + ids + ")");
         jdbc.update("delete from subscriptions where user_id in " + ids);

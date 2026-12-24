@@ -6,9 +6,23 @@
         SELECT EXISTS (SELECT 1 FROM subscriptions WHERE user_id = #{userId})
     </select>
 
+    <select id="findByUserIdForUpdate" resultType="com.julnow.auth.model.subscription.Subscription">
+        SELECT id, user_id, plan_code, status, started_at, current_period_end
+        FROM subscriptions
+        WHERE user_id = #{userId}
+        FOR UPDATE
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO subscriptions (user_id, plan_code, status, started_at, current_period_end)
         VALUES (#{userId}, #{planCode}, #{status}, #{startedAt}, #{currentPeriodEnd})
     </insert>
+
+    <update id="activate">
+        UPDATE subscriptions
+        SET plan_code = #{planCode}, status = #{status}, current_period_end = #{currentPeriodEnd},
+            grace_until = NULL, cancel_at_period_end = FALSE
+        WHERE id = #{id}
+    </update>
 
 </mapper>
