@@ -164,6 +164,27 @@ class PaymentFlowTest {
         expectError(add(ownerId, GOOD), 409, "PAYMENT_METHOD_LIMIT");
     }
 
+    // One place is left, so only one of the two cards is saved
+    @Test
+    void parallelAddsKeepTheLimit() throws Exception {
+        for (int i = 1; i <= 4; i++) {
+            jdbc.update("insert into payment_methods (user_id, brand, last4) values (?, 'MASTERCARD', ?)",
+                    ownerId, "000" + i);
+        }
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> adds = List.of(pool.submit(() -> addAfter(start, GOOD)),
+                    pool.submit(() -> addAfter(start, DECLINED)));
+            start.countDown();
+            assertEquals(201 + 409, adds.get(0).get() + adds.get(1).get());
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(5, jdbc.queryForObject("select count(*) from payment_methods where user_id = ?",
+                Integer.class, ownerId));
+    }
+
     @Test
     void defaultCardMovesAndComesBack() throws Exception {
         long first = addCard(ownerId, GOOD);
@@ -267,7 +288,7 @@ class PaymentFlowTest {
             List<Future<Integer>> taps = List.of(pool.submit(() -> tap(start, invoice, card)),
                     pool.submit(() -> tap(start, invoice, card)));
             start.countDown();
-            assertEquals(609, taps.get(0).get() + taps.get(1).get());
+            assertEquals(200 + 409, taps.get(0).get() + taps.get(1).get());
         } finally {
             pool.shutdownNow();
         }
@@ -356,6 +377,11 @@ class PaymentFlowTest {
     private int tap(CountDownLatch start, long invoice, long card) throws Exception {
         start.await();
         return pay(ownerId, invoice, card).andReturn().getResponse().getStatus();
+    }
+
+    private int addAfter(CountDownLatch start, String number) throws Exception {
+        start.await();
+        return add(ownerId, number).andReturn().getResponse().getStatus();
     }
 
     private ResultActions add(long userId, String number) throws Exception {
