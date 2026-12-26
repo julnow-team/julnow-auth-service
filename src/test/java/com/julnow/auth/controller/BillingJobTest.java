@@ -189,6 +189,31 @@ class BillingJobTest {
         assertEquals(1, payments().size());
     }
 
+    // The owner presses Pay while the job runs. Who comes second sees the paid invoice
+    @Test
+    void payDuringTheJobChargesOnce() throws Exception {
+        long card = addCard(ownerId, GOOD);
+        long invoice = invoiceService.checkout(ownerId, "PRO").id();
+        clock.plus(Duration.ofMinutes(2));
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<TrialEndResult> job = pool.submit(() -> endTrialAfter(start));
+            Future<Integer> pay = pool.submit(() -> {
+                start.await();
+                return pay(invoice, card).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            boolean jobCharged = job.get() == TrialEndResult.CHARGED;
+            assertEquals(jobCharged ? 409 : 200, pay.get());
+            assertEquals(jobCharged ? "STARTER" : "PRO", subscription(ownerId).get("plan_code"));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals("ACTIVE", statusOf(ownerId));
+        assertEquals(1, payments().size());
+    }
+
     // The late rules come with S2, here the card is only not charged again
     @Test
     void failedChargeIsTriedOnce() throws Exception {
