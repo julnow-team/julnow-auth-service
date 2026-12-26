@@ -48,6 +48,16 @@ public class SubscriptionController {
         return subscriptionService.findMine(userId);
     }
 
+    @PostMapping("/cancel")
+    public MyPlanResponse cancel(@AuthenticationPrincipal Long userId) {
+        return subscriptionService.setCancelAtPeriodEnd(userId, true);
+    }
+
+    @PostMapping("/resume")
+    public MyPlanResponse resume(@AuthenticationPrincipal Long userId) {
+        return subscriptionService.setCancelAtPeriodEnd(userId, false);
+    }
+
     @PostMapping("/checkout")
     public InvoiceResponse checkout(@AuthenticationPrincipal Long userId, @RequestBody CheckoutRequest request) {
         return invoiceService.checkout(userId, request.planCode());

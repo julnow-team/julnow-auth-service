@@ -2,9 +2,11 @@ package com.julnow.auth.service.serviceImpl;
 
 import java.time.Clock;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.julnow.auth.common.ApiException;
 import com.julnow.auth.mapper.subscription.PlanMapper;
 import com.julnow.auth.mapper.subscription.SubscriptionMapper;
 import com.julnow.auth.mapper.user.UserMapper;
@@ -45,6 +47,20 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return MyPlanResponse.from(subscription, listingLimit(subscription));
     }
 
+    // Locks the user first, the same order as a payment
+    @Override
+    @Transactional
+    public MyPlanResponse setCancelAtPeriodEnd(Long userId, boolean cancel) {
+        AccountCheck.checkOwner(userMapper.findByIdForUpdate(userId));
+        Subscription subscription = subscriptionMapper.findByUserIdForUpdate(userId).orElseThrow();
+        if (!subscription.isRunning(clock.instant())) {
+            throw new ApiException(HttpStatus.CONFLICT, "SUBSCRIPTION_NOT_RUNNING", "The plan is not running");
+        }
+        subscription.setCancelAtPeriodEnd(cancel);
+        subscriptionMapper.updateCancel(subscription);
+        return MyPlanResponse.from(subscription, listingLimit(subscription));
+    }
+
     @Override
     @Transactional(readOnly = true)
     public OwnerPlanResponse findForOwner(Long ownerId) {
@@ -53,9 +69,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .orElseGet(() -> OwnerPlanResponse.none(ownerId));
     }
 
-    // A trial that is over counts as no plan, also before the billing job has seen it
     private int listingLimit(Subscription subscription) {
-        if (!subscription.isRunning(clock.instant())) {
+        if (!subscription.hasListingLimit(clock.instant())) {
             return 0;
         }
         return planMapper.findByCode(subscription.getPlanCode()).orElseThrow().getMaxActiveListings();

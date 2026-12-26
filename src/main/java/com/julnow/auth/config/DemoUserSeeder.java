@@ -33,10 +33,18 @@ public class DemoUserSeeder implements ApplicationRunner {
     // The test card that always works
     private static final String TEST_CARD = "4242424242424242";
 
+    // The test card without money
+    private static final String EMPTY_CARD = "4000000000009995";
+
     // The demo listings in listing-service (db/dev) belong to these two ids
     private static final List<DemoOwner> OWNERS = List.of(
             new DemoOwner(1001, "Sok Dara (Demo)", "owner.dara@example.com"),
             new DemoOwner(1002, "Chan Vuthy (Demo)", "owner.vuthy@example.com"));
+
+    // For the billing job. Their ids are below the other ones, so a new user never gets them
+    private static final DemoOwner RENEWS = new DemoOwner(991, "Kim Neang (Demo)", "owner.neang@example.com");
+    private static final DemoOwner BECOMES_LATE = new DemoOwner(992, "Meas Rithy (Demo)", "owner.rithy@example.com");
+    private static final DemoOwner EXPIRES = new DemoOwner(993, "Chea Sokun (Demo)", "owner.sokun@example.com");
 
     private static final List<DemoTenant> TENANTS = List.of(
             new DemoTenant("សុភា (សាកល្បង)", "tenant.sophea@example.com"),
@@ -72,6 +80,10 @@ public class DemoUserSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         OWNERS.forEach(this::addOwner);
         payPro(OWNERS.getFirst());
+        List.of(RENEWS, BECOMES_LATE, EXPIRES).forEach(this::addOwner);
+        endPeriod(RENEWS, TEST_CARD);
+        endPeriod(BECOMES_LATE, EMPTY_CARD);
+        endGrace(EXPIRES);
         TENANTS.forEach(this::addTenant);
     }
 
@@ -105,10 +117,7 @@ public class DemoUserSeeder implements ApplicationRunner {
 
     // Dara has more listings than a trial allows, so Dara pays for PRO the same way as in the app
     private void payPro(DemoOwner owner) {
-        boolean onTrial = userMapper.findById(owner.id())
-                .filter(user -> owner.email().equalsIgnoreCase(user.getEmail()))
-                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
-                .isPresent()
+        boolean onTrial = isActiveDemoOwner(owner)
                 && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                         SELECT EXISTS (SELECT 1 FROM subscriptions
                                        WHERE user_id = ? AND plan_code = 'TRIAL' AND status = 'TRIALING')""",
@@ -117,16 +126,60 @@ public class DemoUserSeeder implements ApplicationRunner {
             return;
         }
         long invoiceId = invoiceService.checkout(owner.id(), Plan.PRO).id();
-        invoiceService.pay(owner.id(), invoiceId, goodCard(owner.id()));
+        invoiceService.pay(owner.id(), invoiceId, cardId(owner.id(), TEST_CARD));
         log.info("The demo owner {} is on PRO now", owner.email());
     }
 
-    private Long goodCard(long ownerId) {
+    private boolean isActiveDemoOwner(DemoOwner owner) {
+        return userMapper.findById(owner.id())
+                .filter(user -> owner.email().equalsIgnoreCase(user.getEmail()))
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+                .isPresent();
+    }
+
+    private Long cardId(long ownerId, String number) {
         return paymentMethodService.findAll(ownerId).items().stream()
-                .filter(card -> TEST_CARD.endsWith(card.last4()))
+                .filter(card -> number.endsWith(card.last4()))
                 .findFirst()
-                .orElseGet(() -> paymentMethodService.add(ownerId, new PaymentMethodRequest(TEST_CARD, 12, 2099)))
+                .orElseGet(() -> paymentMethodService.add(ownerId, new PaymentMethodRequest(number, 12, 2099)))
                 .id();
+    }
+
+    // A paid STARTER plan that ended an hour ago. Every start puts it back, so the demo can be shown again
+    private void endPeriod(DemoOwner owner, String cardNumber) {
+        if (!isActiveDemoOwner(owner)) {
+            return;
+        }
+        paymentMethodService.setDefault(owner.id(), cardId(owner.id(), cardNumber));
+        jdbcTemplate.update("""
+                UPDATE invoices SET status = 'FAILED'
+                WHERE status = 'PENDING' AND subscription_id = (SELECT id FROM subscriptions WHERE user_id = ?)""",
+                owner.id());
+        jdbcTemplate.update("""
+                UPDATE subscriptions
+                SET plan_code = 'STARTER', status = 'ACTIVE', started_at = NOW() - INTERVAL '31 days',
+                    current_period_end = NOW() - INTERVAL '1 hour', grace_until = NULL, cancel_at_period_end = FALSE
+                WHERE user_id = ?""", owner.id());
+    }
+
+    // The same, but all three charges failed and the late days ended an hour ago
+    private void endGrace(DemoOwner owner) {
+        if (!isActiveDemoOwner(owner)) {
+            return;
+        }
+        endPeriod(owner, EMPTY_CARD);
+        jdbcTemplate.update("""
+                UPDATE subscriptions
+                SET status = 'PAST_DUE', current_period_end = NOW() - INTERVAL '73 hours',
+                    grace_until = NOW() - INTERVAL '1 hour'
+                WHERE user_id = ?""", owner.id());
+        jdbcTemplate.update("""
+                INSERT INTO invoices (subscription_id, plan_code, amount, status, attempt_count, period_start,
+                                      period_end)
+                SELECT s.id, p.code, p.price_monthly, 'PENDING', 3, CURRENT_DATE - 3, CURRENT_DATE + 27
+                FROM subscriptions s
+                JOIN plans p ON p.code = s.plan_code
+                WHERE s.user_id = ?""", owner.id());
     }
 
     // Every start gives a new full trial, so it never ends in the middle of a demo. Paid or ended plans stay

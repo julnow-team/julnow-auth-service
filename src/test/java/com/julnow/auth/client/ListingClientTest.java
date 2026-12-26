@@ -53,21 +53,21 @@ class ListingClientTest {
 
     @Test
     void sendsPauseAndReinstateWithTheSecret() {
-        assertTrue(client().pause(12L));
-        assertTrue(client().reinstate(12L));
+        assertEquals(ListingCallResult.OK, client().pause(12L));
+        assertEquals(ListingCallResult.OK, client().reinstate(12L));
         assertEquals(List.of("POST /internal/owners/12/listings/pause true",
                 "POST /internal/owners/12/listings/reinstate true"), calls);
     }
 
     @Test
-    void errorsGiveFalseAndNeverLogTheSecret(CapturedOutput output) {
+    void errorsNeverThrowOrLogTheSecret(CapturedOutput output) {
         for (int error : new int[] {403, 404, 500, 503}) {
             status = error;
-            assertFalse(client().pause(12L));
+            assertEquals(error == 503 ? ListingCallResult.NO_ANSWER : ListingCallResult.FAILED, client().pause(12L));
         }
         ListingClient client = client();
         server.stop(0);
-        assertFalse(client.reinstate(12L));
+        assertEquals(ListingCallResult.NO_ANSWER, client.reinstate(12L));
 
         assertTrue(output.getAll().contains("listings of owner 12"));
         assertFalse(output.getAll().contains(SECRET));

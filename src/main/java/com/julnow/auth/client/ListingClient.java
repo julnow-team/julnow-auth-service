@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -38,23 +40,26 @@ public class ListingClient {
                 .build();
     }
 
-    public boolean pause(Long ownerId) {
+    public ListingCallResult pause(Long ownerId) {
         return send(ownerId, "pause");
     }
 
-    public boolean reinstate(Long ownerId) {
+    public ListingCallResult reinstate(Long ownerId) {
         return send(ownerId, "reinstate");
     }
 
-    // False when it failed, the billing job sends it again
-    private boolean send(Long ownerId, String action) {
+    // Never throws, the billing job sends a failed call again
+    private ListingCallResult send(Long ownerId, String action) {
         try {
             restClient.post().uri("/internal/owners/{id}/listings/{action}", ownerId, action)
                     .retrieve().toBodilessEntity();
-            return true;
+            return ListingCallResult.OK;
+        } catch (ResourceAccessException | HttpServerErrorException.ServiceUnavailable e) {
+            log.warn("listing-service did not answer the {} of owner {}: {}", action, ownerId, e.getMessage());
+            return ListingCallResult.NO_ANSWER;
         } catch (RestClientException e) {
             log.warn("Could not {} the listings of owner {}: {}", action, ownerId, e.getMessage());
-            return false;
+            return ListingCallResult.FAILED;
         }
     }
 }

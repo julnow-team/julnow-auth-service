@@ -232,10 +232,10 @@ class PaymentFlowTest {
     }
 
     @Test
-    void latePaymentStartsNowAndClearsTheLateFields() throws Exception {
+    void paymentAfterTheGraceStartsNowAndClearsTheLateFields() throws Exception {
         setSubscription("STARTER", "PAST_DUE", clock.instant().minus(2, ChronoUnit.DAYS));
-        jdbc.update("update subscriptions set grace_until = now(), cancel_at_period_end = true where user_id = ?",
-                ownerId);
+        jdbc.update("update subscriptions set grace_until = ?, cancel_at_period_end = true where user_id = ?",
+                Timestamp.from(clock.instant().minusSeconds(1)), ownerId);
         long card = addCard(ownerId, GOOD);
         pay(ownerId, checkoutId("STARTER"), card).andExpect(status().isOk());
 

@@ -10,10 +10,13 @@ public record MyPlanResponse(
         SubscriptionStatus status,
         Instant startedAt,
         Instant endsAt,
-        int listingLimit) {
+        int listingLimit,
+        Instant graceUntil,
+        boolean cancelAtPeriodEnd) {
 
     public static MyPlanResponse from(Subscription subscription, int listingLimit) {
         return new MyPlanResponse(subscription.getPlanCode(), subscription.getStatus(), subscription.getStartedAt(),
-                subscription.getCurrentPeriodEnd(), listingLimit);
+                subscription.getCurrentPeriodEnd(), listingLimit, subscription.getGraceUntil(),
+                subscription.isCancelAtPeriodEnd());
     }
 }

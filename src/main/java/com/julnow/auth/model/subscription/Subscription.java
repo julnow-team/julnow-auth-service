@@ -27,6 +27,11 @@ public class Subscription {
 
     private Instant currentPeriodEnd;
 
+    // Only a late plan (PAST_DUE) has it
+    private Instant graceUntil;
+
+    private boolean cancelAtPeriodEnd;
+
     protected Subscription() {
     }
 
@@ -48,8 +53,12 @@ public class Subscription {
         return planCode.equals(newPlanCode) && !now.isBefore(currentPeriodEnd.minus(RENEW_DAYS, ChronoUnit.DAYS));
     }
 
-    // After the trial or paid days that are left, so no day is lost
+    // After the trial or paid days that are left, so no day is lost.
+    // A late plan starts on its first late day, because the listings stayed online
     public Instant nextPeriodStart(Instant now) {
+        if (isInGrace(now)) {
+            return firstLateDay();
+        }
         return isRunning(now) ? currentPeriodEnd : now;
     }
 
@@ -58,14 +67,56 @@ public class Subscription {
                 && currentPeriodEnd.isAfter(now);
     }
 
-    public boolean isTrialOver(Instant now) {
-        return status == SubscriptionStatus.TRIALING && !currentPeriodEnd.isAfter(now);
+    // The billing job still has to renew or end it
+    public boolean isPeriodOver(Instant now) {
+        return (status == SubscriptionStatus.TRIALING || status == SubscriptionStatus.ACTIVE)
+                && !currentPeriodEnd.isAfter(now);
+    }
+
+    public boolean isLate() {
+        return status == SubscriptionStatus.PAST_DUE;
+    }
+
+    public boolean isInGrace(Instant now) {
+        return isLate() && graceUntil != null && graceUntil.isAfter(now);
+    }
+
+    // The owner keeps the limit in the late days, and while a renewal waits for the billing job
+    public boolean hasListingLimit(Instant now) {
+        boolean waitsForRenewal = status == SubscriptionStatus.ACTIVE && !cancelAtPeriodEnd
+                && currentPeriodEnd.plus(GRACE_DAYS, ChronoUnit.DAYS).isAfter(now);
+        return isRunning(now) || isInGrace(now) || waitsForRenewal;
+    }
+
+    // 0 on the day of the first failed charge
+    public int lateDay(Instant now) {
+        return (int) ChronoUnit.DAYS.between(firstLateDay(), now);
+    }
+
+    // The plan the billing job charges. A trial never turns into PRO by itself
+    public String renewalPlanCode() {
+        return Plan.TRIAL.equals(planCode) ? Plan.STARTER : planCode;
+    }
+
+    public void markLate(Instant now) {
+        status = SubscriptionStatus.PAST_DUE;
+        graceUntil = now.plus(GRACE_DAYS, ChronoUnit.DAYS);
+    }
+
+    public void setCancelAtPeriodEnd(boolean cancel) {
+        cancelAtPeriodEnd = cancel;
+    }
+
+    private Instant firstLateDay() {
+        return graceUntil.minus(GRACE_DAYS, ChronoUnit.DAYS);
     }
 
     public void activate(String newPlanCode, Instant periodStart) {
         planCode = newPlanCode;
         status = SubscriptionStatus.ACTIVE;
         currentPeriodEnd = periodStart.plus(PERIOD_DAYS, ChronoUnit.DAYS);
+        graceUntil = null;
+        cancelAtPeriodEnd = false;
     }
 
     public Long getId() {
@@ -90,5 +141,13 @@ public class Subscription {
 
     public Instant getCurrentPeriodEnd() {
         return currentPeriodEnd;
+    }
+
+    public Instant getGraceUntil() {
+        return graceUntil;
+    }
+
+    public boolean isCancelAtPeriodEnd() {
+        return cancelAtPeriodEnd;
     }
 }

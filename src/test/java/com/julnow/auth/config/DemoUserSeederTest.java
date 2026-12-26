@@ -30,6 +30,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.julnow.auth.mapper.user.UserMapper;
+import com.julnow.auth.model.dto.request.payment.PaymentMethodRequest;
+import com.julnow.auth.model.subscription.BillingResult;
 import com.julnow.auth.service.service.InvoiceService;
 import com.julnow.auth.service.service.OtpSender;
 import com.julnow.auth.service.service.OwnerUpgradeService;
@@ -46,6 +48,9 @@ class DemoUserSeederTest {
     private static final String PASSWORD = "seeder-test-password";
     private static final String DEMO_EMAILS = "('owner.dara@example.com', 'owner.vuthy@example.com', "
             + "'tenant.sophea@example.com', 'tenant.bopha@example.com', 'tenant.john@example.com')";
+
+    private static final String BILLING_EMAILS = "('owner.neang@example.com', 'owner.rithy@example.com', "
+            + "'owner.sokun@example.com')";
 
     @Autowired
     private UserMapper userMapper;
@@ -73,7 +78,8 @@ class DemoUserSeederTest {
     // The laptop can have the demo users already, and other users with the ids used here
     @BeforeEach
     void removeDemoUsers() {
-        String ids = "(select id from users where id between 1001 and 1010 or email in " + DEMO_EMAILS + ")";
+        String ids = "(select id from users where id between 1001 and 1010 or id between 991 and 993 "
+                + "or email in " + DEMO_EMAILS + " or email in " + BILLING_EMAILS + ")";
         jdbc.update("delete from audit_logs where admin_id in " + ids);
         jdbc.update("delete from payments where invoice_id in (select i.id from invoices i "
                 + "join subscriptions s on s.id = i.subscription_id where s.user_id in " + ids + ")");
@@ -127,6 +133,40 @@ class DemoUserSeederTest {
         assertEquals(((Timestamp) dara.get("started_at")).toInstant().plus(Duration.ofDays(44)), endOf(dara));
         assertEquals(1, jdbc.queryForObject("select count(*) from payments p join invoices i on i.id = p.invoice_id "
                 + "join subscriptions s on s.id = i.subscription_id where s.user_id = 1001", Integer.class));
+    }
+
+    // The three owners of the billing demo. A second start puts them back, whatever the job or the owner did
+    @Test
+    void billingOwnersAreDueAfterEveryStart() {
+        seeder.run(null);
+        expectBillingOwners();
+
+        assertEquals(BillingResult.CHARGED, invoiceService.billOwner(991L));
+        assertEquals(BillingResult.FAILED, invoiceService.billOwner(992L));
+        assertEquals(BillingResult.EXPIRED, invoiceService.billOwner(993L));
+        long card = paymentMethodService.add(993L, new PaymentMethodRequest("4242424242424242", 12, 2099)).id();
+        invoiceService.pay(993L, invoiceService.checkout(993L, "STARTER").id(), card);
+        assertEquals(List.of("ACTIVE", "PAST_DUE", "ACTIVE"), billingOwners("status"));
+
+        seeder.run(null);
+        expectBillingOwners();
+    }
+
+    private void expectBillingOwners() {
+        assertEquals(List.of("ACTIVE", "ACTIVE", "PAST_DUE"), billingOwners("status"));
+        assertEquals(List.of("STARTER", "STARTER", "STARTER"), billingOwners("plan_code"));
+        assertEquals(List.of("4242", "9995", "9995"), jdbc.queryForList("select last4 from payment_methods "
+                + "where is_default and user_id between 991 and 993 order by user_id", String.class));
+        assertEquals(3, jdbc.queryForObject("select count(*) from subscriptions where user_id between 991 and 993 "
+                + "and current_period_end < now() and (grace_until is null or grace_until < now())", Integer.class));
+        assertEquals(List.of(993L), jdbc.queryForList("select s.user_id from invoices i join subscriptions s "
+                + "on s.id = i.subscription_id where i.status = 'PENDING' and i.attempt_count = 3 "
+                + "and s.user_id between 991 and 993", Long.class));
+    }
+
+    private List<String> billingOwners(String column) {
+        return jdbc.queryForList("select " + column + " from subscriptions where user_id between 991 and 993 "
+                + "order by user_id", String.class);
     }
 
     // Like the laptops that have the demo data from before

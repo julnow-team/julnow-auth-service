@@ -10,6 +10,9 @@ public interface SubscriptionService {
 
     MyPlanResponse findMine(Long userId);
 
+    // True: the plan stops at the end of the period, false: it renews again. Twice the same is fine
+    MyPlanResponse setCancelAtPeriodEnd(Long userId, boolean cancel);
+
     // For listing-service. An unknown owner has limit 0
     OwnerPlanResponse findForOwner(Long ownerId);
 }
