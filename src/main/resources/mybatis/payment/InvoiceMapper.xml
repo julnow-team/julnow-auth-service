@@ -3,8 +3,8 @@
 <mapper namespace="com.julnow.auth.mapper.payment.InvoiceMapper">
 
     <sql id="columns">
-        i.id, i.subscription_id, i.plan_code, i.amount, i.status, i.period_start, i.period_end,
-        i.paid_at, i.created_at
+        i.id, i.subscription_id, i.plan_code, i.amount, i.status, i.attempt_count, i.period_start,
+        i.period_end, i.paid_at, i.created_at
     </sql>
 
     <!-- The owner of an invoice is the user of its subscription -->
@@ -47,14 +47,14 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
-        INSERT INTO invoices (subscription_id, plan_code, amount, status, period_start, period_end)
-        VALUES (#{subscriptionId}, #{planCode}, #{amount}, #{status}, #{periodStart}, #{periodEnd})
+        INSERT INTO invoices (subscription_id, plan_code, amount, status, attempt_count, period_start, period_end)
+        VALUES (#{subscriptionId}, #{planCode}, #{amount}, #{status}, #{attemptCount}, #{periodStart}, #{periodEnd})
     </insert>
 
     <update id="update">
         UPDATE invoices
         SET plan_code = #{planCode}, amount = #{amount}, status = #{status},
-            period_start = #{periodStart}, period_end = #{periodEnd}, paid_at = #{paidAt}
+            attempt_count = #{attemptCount}, period_start = #{periodStart}, period_end = #{periodEnd}, paid_at = #{paidAt}
         WHERE id = #{id}
     </update>
 

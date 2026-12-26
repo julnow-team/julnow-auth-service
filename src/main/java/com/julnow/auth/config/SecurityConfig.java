@@ -3,8 +3,12 @@ package com.julnow.auth.config;
 import com.julnow.auth.common.RestAccessDeniedHandler;
 import com.julnow.auth.common.RestAuthenticationEntryPoint;
 import com.julnow.auth.security.GatewayHeadersFilter;
+import com.julnow.auth.security.InternalSecretFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -25,6 +29,26 @@ public class SecurityConfig {
                           RestAccessDeniedHandler accessDeniedHandler) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
+    }
+
+    // Calls from other services. Only the secret counts here, the X-User-* headers are not read
+    @Bean
+    @Order(1)
+    public SecurityFilterChain internalFilterChain(HttpSecurity http,
+                                                   @Value("${julnow.internal.secret}") String secret) throws Exception {
+        http
+                .securityMatcher("/internal/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // There is no login here, so a wrong secret is always 403
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, e) -> accessDeniedHandler.handle(request, response,
+                                new AccessDeniedException("Wrong internal secret")))
+                        .accessDeniedHandler(accessDeniedHandler))
+                .addFilterBefore(new InternalSecretFilter(secret), AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated());
+
+        return http.build();
     }
 
     @Bean

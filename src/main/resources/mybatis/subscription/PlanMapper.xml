@@ -6,11 +6,20 @@
         <id property="code" column="code"/>
         <result property="name" column="name"/>
         <result property="priceMonthly" column="price_monthly"/>
+        <result property="maxActiveListings" column="max_active_listings"/>
         <result property="trialDays" column="trial_days"/>
     </resultMap>
 
+    <sql id="columns">code, name, price_monthly, max_active_listings, trial_days</sql>
+
+    <select id="findAll" resultMap="planResult">
+        SELECT <include refid="columns"/>
+        FROM plans
+        ORDER BY price_monthly, code
+    </select>
+
     <select id="findByCode" resultMap="planResult">
-        SELECT code, name, price_monthly, trial_days
+        SELECT <include refid="columns"/>
         FROM plans
         WHERE code = #{code}
     </select>

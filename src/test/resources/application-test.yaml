@@ -7,6 +7,14 @@ spring:
 julnow:
   jwt:
     secret: test-only-jwt-secret-for-gradle-tests-01
+  internal:
+    secret: test-only-internal-secret-for-gradle-01
+  # Nothing listens here, so a test never changes real listings
+  listing-service:
+    url: http://localhost:1
+  # The tests start the job themselves
+  billing:
+    cron: "-"
   # Tests never create a real admin, even when ADMIN_* is set on the laptop
   admin:
     username: ""

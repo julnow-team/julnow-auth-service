@@ -14,8 +14,11 @@ import com.julnow.auth.model.dto.request.payment.PayRequest;
 import com.julnow.auth.model.dto.response.PageResponse;
 import com.julnow.auth.model.dto.response.payment.InvoiceDetailResponse;
 import com.julnow.auth.model.dto.response.payment.InvoiceResponse;
+import com.julnow.auth.model.dto.response.payment.MyPlanResponse;
 import com.julnow.auth.model.dto.response.payment.PayResponse;
+import com.julnow.auth.model.dto.response.payment.PlanListResponse;
 import com.julnow.auth.service.service.InvoiceService;
+import com.julnow.auth.service.service.SubscriptionService;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -27,9 +30,22 @@ import jakarta.validation.constraints.Min;
 public class SubscriptionController {
 
     private final InvoiceService invoiceService;
+    private final SubscriptionService subscriptionService;
 
-    public SubscriptionController(InvoiceService invoiceService) {
+    public SubscriptionController(InvoiceService invoiceService, SubscriptionService subscriptionService) {
         this.invoiceService = invoiceService;
+        this.subscriptionService = subscriptionService;
+    }
+
+    // Every logged in user, a tenant sees the plans before the upgrade
+    @GetMapping("/plans")
+    public PlanListResponse plans() {
+        return subscriptionService.findPlans();
+    }
+
+    @GetMapping("/me")
+    public MyPlanResponse me(@AuthenticationPrincipal Long userId) {
+        return subscriptionService.findMine(userId);
     }
 
     @PostMapping("/checkout")

@@ -6,10 +6,18 @@
         SELECT EXISTS (SELECT 1 FROM subscriptions WHERE user_id = #{userId})
     </select>
 
-    <select id="findByUserIdForUpdate" resultType="com.julnow.auth.model.subscription.Subscription">
+    <sql id="selectByUser">
         SELECT id, user_id, plan_code, status, started_at, current_period_end
         FROM subscriptions
         WHERE user_id = #{userId}
+    </sql>
+
+    <select id="findByUserId" resultType="com.julnow.auth.model.subscription.Subscription">
+        <include refid="selectByUser"/>
+    </select>
+
+    <select id="findByUserIdForUpdate" resultType="com.julnow.auth.model.subscription.Subscription">
+        <include refid="selectByUser"/>
         FOR UPDATE
     </select>
 
@@ -24,5 +32,26 @@
             grace_until = NULL, cancel_at_period_end = FALSE
         WHERE id = #{id}
     </update>
+
+    <update id="expire">
+        UPDATE subscriptions
+        SET status = 'EXPIRED'
+        WHERE id = #{id}
+    </update>
+
+    <select id="findOwnersWithEndedTrial" resultType="long">
+        SELECT user_id
+        FROM subscriptions
+        WHERE status = 'TRIALING' AND current_period_end &lt;= #{now}
+        ORDER BY current_period_end, id
+    </select>
+
+    <select id="findExpiredOwners" resultType="long">
+        SELECT user_id FROM subscriptions WHERE status = 'EXPIRED' ORDER BY id
+    </select>
+
+    <select id="findActiveOwners" resultType="long">
+        SELECT user_id FROM subscriptions WHERE status = 'ACTIVE' ORDER BY id
+    </select>
 
 </mapper>

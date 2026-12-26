@@ -15,8 +15,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.julnow.auth.mapper.user.UserMapper;
+import com.julnow.auth.model.dto.request.payment.PaymentMethodRequest;
+import com.julnow.auth.model.subscription.Plan;
 import com.julnow.auth.model.user.User;
+import com.julnow.auth.model.user.UserStatus;
+import com.julnow.auth.service.service.InvoiceService;
 import com.julnow.auth.service.service.OwnerUpgradeService;
+import com.julnow.auth.service.service.PaymentMethodService;
 
 // Adds demo owners and tenants to the local database. Never runs on staging or prod
 @Component
@@ -24,6 +29,9 @@ import com.julnow.auth.service.service.OwnerUpgradeService;
 public class DemoUserSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoUserSeeder.class);
+
+    // The test card that always works
+    private static final String TEST_CARD = "4242424242424242";
 
     // The demo listings in listing-service (db/dev) belong to these two ids
     private static final List<DemoOwner> OWNERS = List.of(
@@ -37,17 +45,23 @@ public class DemoUserSeeder implements ApplicationRunner {
 
     private final UserMapper userMapper;
     private final OwnerUpgradeService ownerUpgradeService;
+    private final PaymentMethodService paymentMethodService;
+    private final InvoiceService invoiceService;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
     private final String password;
 
     public DemoUserSeeder(UserMapper userMapper,
                           OwnerUpgradeService ownerUpgradeService,
+                          PaymentMethodService paymentMethodService,
+                          InvoiceService invoiceService,
                           PasswordEncoder passwordEncoder,
                           JdbcTemplate jdbcTemplate,
                           @Value("${julnow.demo.password}") String password) {
         this.userMapper = userMapper;
         this.ownerUpgradeService = ownerUpgradeService;
+        this.paymentMethodService = paymentMethodService;
+        this.invoiceService = invoiceService;
         this.passwordEncoder = passwordEncoder;
         this.jdbcTemplate = jdbcTemplate;
         this.password = password;
@@ -57,6 +71,7 @@ public class DemoUserSeeder implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         OWNERS.forEach(this::addOwner);
+        payPro(OWNERS.getFirst());
         TENANTS.forEach(this::addTenant);
     }
 
@@ -86,6 +101,32 @@ public class DemoUserSeeder implements ApplicationRunner {
         // The same way a tenant becomes an owner in the app, so the trial is the same too
         ownerUpgradeService.upgrade(owner.id());
         log.info("Added the demo owner {}", owner.email());
+    }
+
+    // Dara has more listings than a trial allows, so Dara pays for PRO the same way as in the app
+    private void payPro(DemoOwner owner) {
+        boolean onTrial = userMapper.findById(owner.id())
+                .filter(user -> owner.email().equalsIgnoreCase(user.getEmail()))
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+                .isPresent()
+                && Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                        SELECT EXISTS (SELECT 1 FROM subscriptions
+                                       WHERE user_id = ? AND plan_code = 'TRIAL' AND status = 'TRIALING')""",
+                        Boolean.class, owner.id()));
+        if (!onTrial) {
+            return;
+        }
+        long invoiceId = invoiceService.checkout(owner.id(), Plan.PRO).id();
+        invoiceService.pay(owner.id(), invoiceId, goodCard(owner.id()));
+        log.info("The demo owner {} is on PRO now", owner.email());
+    }
+
+    private Long goodCard(long ownerId) {
+        return paymentMethodService.findAll(ownerId).items().stream()
+                .filter(card -> TEST_CARD.endsWith(card.last4()))
+                .findFirst()
+                .orElseGet(() -> paymentMethodService.add(ownerId, new PaymentMethodRequest(TEST_CARD, 12, 2099)))
+                .id();
     }
 
     // Every start gives a new full trial, so it never ends in the middle of a demo. Paid or ended plans stay

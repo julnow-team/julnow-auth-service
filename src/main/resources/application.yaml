@@ -25,6 +25,14 @@ julnow:
     # No default. The service does not start without it (dev profile has its own)
     secret: ${JWT_SECRET}
     access-expiry-minutes: 60
+  # For calls between the services, at least 32 bytes. No default, the service does not start without it
+  internal:
+    secret: ${INTERNAL_API_SECRET}
+  listing-service:
+    url: ${LISTING_SERVICE_URL:http://localhost:8082}
+  billing:
+    # Every hour
+    cron: "0 0 * * * *"
   # First SUPER_ADMIN, only used when no admin exists yet
   admin:
     username: ${ADMIN_USERNAME:}

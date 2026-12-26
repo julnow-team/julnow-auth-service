@@ -21,6 +21,9 @@ public class Invoice {
 
     private InvoiceStatus status;
 
+    // Charges of the billing job, not the ones of the owner
+    private int attemptCount;
+
     private LocalDate periodStart;
 
     private LocalDate periodEnd;
@@ -49,6 +52,10 @@ public class Invoice {
         periodEnd = LocalDate.ofInstant(start.plus(Subscription.PERIOD_DAYS, ChronoUnit.DAYS), ZoneOffset.UTC);
     }
 
+    public void countAttempt() {
+        attemptCount++;
+    }
+
     public void markPaid(Instant now) {
         status = InvoiceStatus.PAID;
         paidAt = now;
@@ -72,6 +79,10 @@ public class Invoice {
 
     public InvoiceStatus getStatus() {
         return status;
+    }
+
+    public int getAttemptCount() {
+        return attemptCount;
     }
 
     public LocalDate getPeriodStart() {
