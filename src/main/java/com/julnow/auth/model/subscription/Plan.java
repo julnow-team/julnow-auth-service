@@ -14,6 +14,8 @@ public class Plan {
 
     private BigDecimal priceMonthly;
 
+    private int maxActiveListings;
+
     private int trialDays;
 
     protected Plan() {
@@ -29,6 +31,10 @@ public class Plan {
 
     public BigDecimal getPriceMonthly() {
         return priceMonthly;
+    }
+
+    public int getMaxActiveListings() {
+        return maxActiveListings;
     }
 
     public int getTrialDays() {

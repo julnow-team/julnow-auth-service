@@ -30,8 +30,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.julnow.auth.mapper.user.UserMapper;
+import com.julnow.auth.service.service.InvoiceService;
 import com.julnow.auth.service.service.OtpSender;
 import com.julnow.auth.service.service.OwnerUpgradeService;
+import com.julnow.auth.service.service.PaymentMethodService;
 
 // Runs against the local Postgres. Every test is rolled back, the deletes below too.
 // Only a setval on the real sequence stays, that is just a gap in the ids
@@ -50,6 +52,12 @@ class DemoUserSeederTest {
 
     @Autowired
     private OwnerUpgradeService ownerUpgradeService;
+
+    @Autowired
+    private PaymentMethodService paymentMethodService;
+
+    @Autowired
+    private InvoiceService invoiceService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -73,7 +81,8 @@ class DemoUserSeederTest {
                 + "(select id from subscriptions where user_id in " + ids + ")");
         jdbc.update("delete from subscriptions where user_id in " + ids);
         jdbc.update("delete from users where id in " + ids);
-        seeder = new DemoUserSeeder(userMapper, ownerUpgradeService, passwordEncoder, jdbc, PASSWORD);
+        seeder = new DemoUserSeeder(userMapper, ownerUpgradeService, paymentMethodService, invoiceService,
+                passwordEncoder, jdbc, PASSWORD);
     }
 
     @Test
@@ -93,20 +102,42 @@ class DemoUserSeederTest {
     }
 
     @Test
-    void ownersHaveATrialOf14Days() {
+    void vuthyHasATrialOf14Days() {
         Instant before = Instant.now().minusSeconds(1);
         seeder.run(null);
 
-        List<Map<String, Object>> trials = demoSubscriptions();
-        assertEquals(2, trials.size());
-        for (Map<String, Object> trial : trials) {
-            Instant start = ((Timestamp) trial.get("started_at")).toInstant();
-            Instant end = ((Timestamp) trial.get("current_period_end")).toInstant();
-            assertEquals("TRIAL", trial.get("plan_code"));
-            assertEquals("TRIALING", trial.get("status"));
-            assertTrue(start.isAfter(before));
-            assertEquals(start.plus(Duration.ofDays(14)), end);
-        }
+        Map<String, Object> trial = demoSubscriptions().getLast();
+        Instant start = ((Timestamp) trial.get("started_at")).toInstant();
+        assertEquals("TRIAL", trial.get("plan_code"));
+        assertEquals("TRIALING", trial.get("status"));
+        assertTrue(start.isAfter(before));
+        assertEquals(start.plus(Duration.ofDays(14)), endOf(trial));
+    }
+
+    // Paid with a test card, after the 14 days of the trial. The second run pays nothing
+    @Test
+    void daraPaysForProOnce() {
+        seeder.run(null);
+        Map<String, Object> dara = demoSubscriptions().getFirst();
+        seeder.run(null);
+
+        assertEquals(dara, demoSubscriptions().getFirst());
+        assertEquals("PRO", dara.get("plan_code"));
+        assertEquals("ACTIVE", dara.get("status"));
+        assertEquals(((Timestamp) dara.get("started_at")).toInstant().plus(Duration.ofDays(44)), endOf(dara));
+        assertEquals(1, jdbc.queryForObject("select count(*) from payments p join invoices i on i.id = p.invoice_id "
+                + "join subscriptions s on s.id = i.subscription_id where s.user_id = 1001", Integer.class));
+    }
+
+    // Like the laptops that have the demo data from before
+    @Test
+    void daraMovesFromTheOldTrialToPro() {
+        seeder.run(null);
+        jdbc.update("update subscriptions set plan_code = 'TRIAL', status = 'TRIALING' where user_id = 1001");
+
+        seeder.run(null);
+
+        assertEquals("PRO", demoSubscriptions().getFirst().get("plan_code"));
     }
 
     @Test
@@ -119,14 +150,12 @@ class DemoUserSeederTest {
 
         List<Map<String, Object>> trials = demoSubscriptions();
         assertEquals(2, trials.size());
-        for (Map<String, Object> trial : trials) {
-            Instant start = ((Timestamp) trial.get("started_at")).toInstant();
-            Instant end = ((Timestamp) trial.get("current_period_end")).toInstant();
-            assertTrue(Duration.between(start, Instant.now()).abs().toMinutes() < 5);
-            assertEquals(start.plus(Duration.ofDays(14)), end);
-            assertEquals("TRIAL", trial.get("plan_code"));
-            assertEquals("TRIALING", trial.get("status"));
-        }
+        Map<String, Object> trial = trials.getLast();
+        Instant start = ((Timestamp) trial.get("started_at")).toInstant();
+        assertTrue(Duration.between(start, Instant.now()).abs().toMinutes() < 5);
+        assertEquals(start.plus(Duration.ofDays(14)), endOf(trial));
+        assertEquals("TRIAL", trial.get("plan_code"));
+        assertEquals("TRIALING", trial.get("status"));
         assertEquals(users, demoUsers());
     }
 
@@ -257,6 +286,10 @@ class DemoUserSeederTest {
         return jdbc.queryForList("select * from subscriptions where user_id in (1001, 1002) order by user_id");
     }
 
+    private static Instant endOf(Map<String, Object> subscription) {
+        return ((Timestamp) subscription.get("current_period_end")).toInstant();
+    }
+
     private void endTrialsOn(String end) {
         jdbc.update("update subscriptions set started_at = '2026-12-23T08:00:00Z', current_period_end = ? "
                 + "where user_id in (1001, 1002)", Timestamp.from(Instant.parse(end)));
@@ -272,6 +305,8 @@ class DemoUserSeederTest {
                 .withPropertyValues("spring.profiles.active=" + profiles, "julnow.demo.password=" + PASSWORD)
                 .withBean(UserMapper.class, () -> mock(UserMapper.class))
                 .withBean(OwnerUpgradeService.class, () -> mock(OwnerUpgradeService.class))
+                .withBean(PaymentMethodService.class, () -> mock(PaymentMethodService.class))
+                .withBean(InvoiceService.class, () -> mock(InvoiceService.class))
                 .withBean(PasswordEncoder.class, () -> mock(PasswordEncoder.class))
                 .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
                 .withUserConfiguration(DemoUserSeeder.class)

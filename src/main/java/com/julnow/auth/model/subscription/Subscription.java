@@ -50,9 +50,16 @@ public class Subscription {
 
     // After the trial or paid days that are left, so no day is lost
     public Instant nextPeriodStart(Instant now) {
-        boolean running = (status == SubscriptionStatus.TRIALING || status == SubscriptionStatus.ACTIVE)
+        return isRunning(now) ? currentPeriodEnd : now;
+    }
+
+    public boolean isRunning(Instant now) {
+        return (status == SubscriptionStatus.TRIALING || status == SubscriptionStatus.ACTIVE)
                 && currentPeriodEnd.isAfter(now);
-        return running ? currentPeriodEnd : now;
+    }
+
+    public boolean isTrialOver(Instant now) {
+        return status == SubscriptionStatus.TRIALING && !currentPeriodEnd.isAfter(now);
     }
 
     public void activate(String newPlanCode, Instant periodStart) {

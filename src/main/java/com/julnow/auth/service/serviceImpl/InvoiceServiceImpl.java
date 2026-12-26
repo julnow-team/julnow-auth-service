@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +31,11 @@ import com.julnow.auth.model.payment.InvoiceStatus;
 import com.julnow.auth.model.payment.Payment;
 import com.julnow.auth.model.payment.PaymentMethod;
 import com.julnow.auth.model.subscription.Plan;
+import com.julnow.auth.model.subscription.PlanPaidEvent;
 import com.julnow.auth.model.subscription.Subscription;
+import com.julnow.auth.model.subscription.TrialEndResult;
 import com.julnow.auth.model.user.User;
+import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.service.service.InvoiceService;
 import com.julnow.auth.service.service.OutboxService;
 import com.julnow.auth.service.service.PaymentGateway;
@@ -47,12 +52,13 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final UserMapper userMapper;
     private final PaymentGateway paymentGateway;
     private final OutboxService outboxService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public InvoiceServiceImpl(InvoiceMapper invoiceMapper, PaymentMapper paymentMapper,
                               PaymentMethodMapper paymentMethodMapper, SubscriptionMapper subscriptionMapper,
                               PlanMapper planMapper, UserMapper userMapper, PaymentGateway paymentGateway,
-                              OutboxService outboxService, Clock clock) {
+                              OutboxService outboxService, ApplicationEventPublisher eventPublisher, Clock clock) {
         this.invoiceMapper = invoiceMapper;
         this.paymentMapper = paymentMapper;
         this.paymentMethodMapper = paymentMethodMapper;
@@ -61,6 +67,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         this.userMapper = userMapper;
         this.paymentGateway = paymentGateway;
         this.outboxService = outboxService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -77,16 +84,8 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_SUBSCRIBED", "You already have a paid plan");
         }
 
-        // An open invoice is used again, so an owner never has two to pay
-        Invoice invoice = invoiceMapper.findPendingForUpdate(subscription.getId())
-                .orElseGet(() -> Invoice.pending(subscription.getId()));
-        invoice.setPlan(planMapper.findByCode(planCode).orElseThrow());
-        invoice.setPeriod(subscription.nextPeriodStart(now));
-        if (invoice.getId() == null) {
-            invoiceMapper.insert(invoice);
-        } else {
-            invoiceMapper.update(invoice);
-        }
+        Invoice invoice = openInvoice(subscription);
+        saveOpenInvoice(invoice, planCode, subscription.nextPeriodStart(now));
         return InvoiceResponse.from(invoice);
     }
 
@@ -107,21 +106,41 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new ApiException(HttpStatus.CONFLICT, "INVOICE_NOT_PAYABLE", "This invoice can't be paid");
         }
 
-        ChargeResult result = paymentGateway.charge(method, invoice.getAmount());
-        paymentMapper.insert(Payment.of(invoice, method, result));
-        sendEmail(user, invoice, method, result);
+        ChargeResult result = charge(user, subscription, invoice, method, now());
         if (result.failure() != null) {
             throw new PaymentFailedException(result.failure());
         }
-
-        Instant now = now();
-        Instant start = subscription.nextPeriodStart(now);
-        invoice.setPeriod(start);
-        invoice.markPaid(now);
-        invoiceMapper.update(invoice);
-        subscription.activate(invoice.getPlanCode(), start);
-        subscriptionMapper.activate(subscription);
         return new PayResponse(InvoiceResponse.from(invoice), SubscriptionResponse.from(subscription));
+    }
+
+    // Everything is read again under the locks, so two runs of the job never charge twice
+    @Override
+    @Transactional
+    public TrialEndResult endTrial(Long userId) {
+        User user = userMapper.findByIdForUpdate(userId).orElseThrow();
+        Subscription subscription = subscriptionMapper.findByUserIdForUpdate(userId).orElseThrow();
+        Instant now = now();
+        if (!subscription.isTrialOver(now)) {
+            return TrialEndResult.SKIPPED;
+        }
+        Optional<PaymentMethod> card = paymentMethodMapper.findByUserId(userId).stream()
+                .filter(PaymentMethod::isDefault)
+                .findFirst();
+        // A suspended owner is never charged
+        if (card.isEmpty() || user.getStatus() != UserStatus.ACTIVE) {
+            subscriptionMapper.expire(subscription.getId());
+            return TrialEndResult.EXPIRED;
+        }
+
+        Invoice invoice = openInvoice(subscription);
+        if (invoice.getAttemptCount() > 0) {
+            return TrialEndResult.SKIPPED;
+        }
+        invoice.countAttempt();
+        // Always STARTER, also when the owner left an open PRO invoice
+        saveOpenInvoice(invoice, Plan.STARTER, now);
+        ChargeResult result = charge(user, subscription, invoice, card.get(), now);
+        return result.failure() == null ? TrialEndResult.CHARGED : TrialEndResult.FAILED;
     }
 
     @Override
@@ -140,6 +159,41 @@ public class InvoiceServiceImpl implements InvoiceService {
         AccountCheck.checkOwner(userMapper.findById(userId));
         Invoice invoice = invoiceMapper.findById(id, userId).orElseThrow(InvoiceServiceImpl::invoiceNotFound);
         return InvoiceDetailResponse.from(invoice, paymentMapper.findByInvoiceId(id));
+    }
+
+    // An open invoice is used again, so an owner never has two to pay
+    private Invoice openInvoice(Subscription subscription) {
+        return invoiceMapper.findPendingForUpdate(subscription.getId())
+                .orElseGet(() -> Invoice.pending(subscription.getId()));
+    }
+
+    private void saveOpenInvoice(Invoice invoice, String planCode, Instant periodStart) {
+        invoice.setPlan(planMapper.findByCode(planCode).orElseThrow());
+        invoice.setPeriod(periodStart);
+        if (invoice.getId() == null) {
+            invoiceMapper.insert(invoice);
+        } else {
+            invoiceMapper.update(invoice);
+        }
+    }
+
+    // Saves the payment. The invoice and the subscription change only when the charge worked
+    private ChargeResult charge(User user, Subscription subscription, Invoice invoice, PaymentMethod method,
+                                Instant now) {
+        ChargeResult result = paymentGateway.charge(method, invoice.getAmount());
+        paymentMapper.insert(Payment.of(invoice, method, result));
+        sendEmail(user, invoice, method, result);
+        if (result.failure() != null) {
+            return result;
+        }
+        Instant start = subscription.nextPeriodStart(now);
+        invoice.setPeriod(start);
+        invoice.markPaid(now);
+        invoiceMapper.update(invoice);
+        subscription.activate(invoice.getPlanCode(), start);
+        subscriptionMapper.activate(subscription);
+        eventPublisher.publishEvent(new PlanPaidEvent(user.getId()));
+        return result;
     }
 
     private void sendEmail(User user, Invoice invoice, PaymentMethod method, ChargeResult result) {
