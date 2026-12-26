@@ -116,6 +116,28 @@ class OwnerPlanTest {
         myPlan("OWNER").andExpect(jsonPath("$.listingLimit").value(0));
     }
 
+    // What listing-service sees of a late plan
+    @Test
+    void latePlanKeepsTheLimitUntilTheGraceIsOver() throws Exception {
+        setSubscription("PRO", "PAST_DUE", clock.instant().minus(1, ChronoUnit.DAYS));
+        jdbc.update("update subscriptions set grace_until = ? where user_id = ?",
+                Timestamp.from(clock.instant().plus(2, ChronoUnit.DAYS)), ownerId);
+        internalPlan(ownerId).andExpect(jsonPath("$.status").value("PAST_DUE"))
+                .andExpect(jsonPath("$.listingLimit").value(10));
+        clock.plus(Duration.ofDays(2));
+        internalPlan(ownerId).andExpect(jsonPath("$.listingLimit").value(0));
+    }
+
+    // The renewal waits for the job, at most 3 days
+    @Test
+    void activePlanKeepsTheLimitForThreeMoreDays() throws Exception {
+        setSubscription("PRO", "ACTIVE", clock.instant());
+        clock.plus(Duration.ofDays(3).minusMillis(1));
+        internalPlan(ownerId).andExpect(jsonPath("$.listingLimit").value(10));
+        clock.plus(Duration.ofMillis(1));
+        internalPlan(ownerId).andExpect(jsonPath("$.listingLimit").value(0));
+    }
+
     @Test
     void otherStatusesAndUnknownOwnersHaveNoLimit() throws Exception {
         for (String status : new String[] {"CANCELLED", "EXPIRED"}) {

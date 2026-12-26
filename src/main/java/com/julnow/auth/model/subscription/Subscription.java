@@ -103,12 +103,6 @@ public class Subscription {
         graceUntil = now.plus(GRACE_DAYS, ChronoUnit.DAYS);
     }
 
-    public void expire() {
-        status = SubscriptionStatus.EXPIRED;
-        graceUntil = null;
-        cancelAtPeriodEnd = false;
-    }
-
     public void setCancelAtPeriodEnd(boolean cancel) {
         cancelAtPeriodEnd = cancel;
     }
