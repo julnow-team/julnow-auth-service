@@ -7,7 +7,7 @@
     </select>
 
     <sql id="selectByUser">
-        SELECT id, user_id, plan_code, status, started_at, current_period_end
+        SELECT id, user_id, plan_code, status, started_at, current_period_end, grace_until, cancel_at_period_end
         FROM subscriptions
         WHERE user_id = #{userId}
     </sql>
@@ -33,16 +33,29 @@
         WHERE id = #{id}
     </update>
 
-    <update id="expire">
+    <update id="markLate">
         UPDATE subscriptions
-        SET status = 'EXPIRED'
+        SET status = #{status}, grace_until = #{graceUntil}
         WHERE id = #{id}
     </update>
 
-    <select id="findOwnersWithEndedTrial" resultType="long">
+    <update id="expire">
+        UPDATE subscriptions
+        SET status = 'EXPIRED', grace_until = NULL, cancel_at_period_end = FALSE
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateCancel">
+        UPDATE subscriptions
+        SET cancel_at_period_end = #{cancelAtPeriodEnd}
+        WHERE id = #{id}
+    </update>
+
+    <select id="findOwnersToBill" resultType="long">
         SELECT user_id
         FROM subscriptions
-        WHERE status = 'TRIALING' AND current_period_end &lt;= #{now}
+        WHERE status = 'PAST_DUE'
+           OR (status IN ('TRIALING', 'ACTIVE') AND current_period_end &lt;= #{now})
         ORDER BY current_period_end, id
     </select>
 

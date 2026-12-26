@@ -25,10 +25,14 @@ public interface SubscriptionMapper {
     // After a payment. Late payment and cancel are over then
     void activate(Subscription subscription);
 
+    void markLate(Subscription subscription);
+
     void expire(Long id);
 
-    // For the billing job, user ids
-    List<Long> findOwnersWithEndedTrial(Instant now);
+    void updateCancel(Subscription subscription);
+
+    // For the billing job, user ids. The period is over or the plan is late
+    List<Long> findOwnersToBill(Instant now);
 
     List<Long> findExpiredOwners();
 

@@ -2,6 +2,8 @@ package com.julnow.auth.service.serviceImpl;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -30,10 +32,11 @@ import com.julnow.auth.model.payment.Invoice;
 import com.julnow.auth.model.payment.InvoiceStatus;
 import com.julnow.auth.model.payment.Payment;
 import com.julnow.auth.model.payment.PaymentMethod;
+import com.julnow.auth.model.subscription.BillingResult;
 import com.julnow.auth.model.subscription.Plan;
 import com.julnow.auth.model.subscription.PlanPaidEvent;
 import com.julnow.auth.model.subscription.Subscription;
-import com.julnow.auth.model.subscription.TrialEndResult;
+import com.julnow.auth.model.subscription.SubscriptionStatus;
 import com.julnow.auth.model.user.User;
 import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.service.service.InvoiceService;
@@ -43,6 +46,9 @@ import com.julnow.auth.service.service.PaymentGateway;
 // Rows are always locked in this order: user, subscription, invoice
 @Service
 public class InvoiceServiceImpl implements InvoiceService {
+
+    private static final DateTimeFormatter EMAIL_TIME = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")
+            .withZone(ZoneId.of("Asia/Phnom_Penh"));
 
     private final InvoiceMapper invoiceMapper;
     private final PaymentMapper paymentMapper;
@@ -84,8 +90,15 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new ApiException(HttpStatus.CONFLICT, "ALREADY_SUBSCRIBED", "You already have a paid plan");
         }
 
+        Plan plan = planMapper.findByCode(planCode).orElseThrow();
+        // Else an owner of PRO keeps all listings for the price of STARTER
+        boolean waitsForPayment = subscription.isLate() || subscription.isPeriodOver(now);
+        if (waitsForPayment && plan.getMaxActiveListings() < currentPlan(subscription).getMaxActiveListings()) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAN_TOO_LOW", "Pay for the same plan or a higher one");
+        }
+
         Invoice invoice = openInvoice(subscription);
-        saveOpenInvoice(invoice, planCode, subscription.nextPeriodStart(now));
+        saveOpenInvoice(invoice, plan, subscription.nextPeriodStart(now));
         return InvoiceResponse.from(invoice);
     }
 
@@ -116,31 +129,85 @@ public class InvoiceServiceImpl implements InvoiceService {
     // Everything is read again under the locks, so two runs of the job never charge twice
     @Override
     @Transactional
-    public TrialEndResult endTrial(Long userId) {
+    public BillingResult billOwner(Long userId) {
         User user = userMapper.findByIdForUpdate(userId).orElseThrow();
         Subscription subscription = subscriptionMapper.findByUserIdForUpdate(userId).orElseThrow();
         Instant now = now();
-        if (!subscription.isTrialOver(now)) {
-            return TrialEndResult.SKIPPED;
-        }
+        // A suspended owner is never charged
+        boolean active = user.getStatus() == UserStatus.ACTIVE;
         Optional<PaymentMethod> card = paymentMethodMapper.findByUserId(userId).stream()
                 .filter(PaymentMethod::isDefault)
                 .findFirst();
-        // A suspended owner is never charged
-        if (card.isEmpty() || user.getStatus() != UserStatus.ACTIVE) {
-            subscriptionMapper.expire(subscription.getId());
-            return TrialEndResult.EXPIRED;
-        }
 
-        Invoice invoice = openInvoice(subscription);
-        if (invoice.getAttemptCount() > 0) {
-            return TrialEndResult.SKIPPED;
+        if (subscription.isLate()) {
+            if (!subscription.isInGrace(now)) {
+                return expire(user, subscription);
+            }
+            return active ? retry(user, subscription, card, now) : BillingResult.SKIPPED;
         }
-        invoice.countAttempt();
-        // Always STARTER, also when the owner left an open PRO invoice
-        saveOpenInvoice(invoice, Plan.STARTER, now);
+        if (!subscription.isPeriodOver(now)) {
+            return BillingResult.SKIPPED;
+        }
+        boolean trialWithoutCard = subscription.getStatus() == SubscriptionStatus.TRIALING && card.isEmpty();
+        if (!active || subscription.isCancelAtPeriodEnd() || trialWithoutCard) {
+            return expire(user, subscription);
+        }
+        // Late first, a charge that works makes it ACTIVE again with 30 days from now
+        subscription.markLate(now);
+        subscriptionMapper.markLate(subscription);
+        return chargeByJob(user, subscription, invoiceForDay(subscription, 0, now), card, now);
+    }
+
+    // One charge for each late day. A day without a run is not charged later
+    private BillingResult retry(User user, Subscription subscription, Optional<PaymentMethod> card, Instant now) {
+        int day = subscription.lateDay(now);
+        int daysDone = invoiceMapper.findPendingForUpdate(subscription.getId())
+                .map(Invoice::getAttemptCount)
+                .orElse(0);
+        if (daysDone > day) {
+            return BillingResult.SKIPPED;
+        }
+        return chargeByJob(user, subscription, invoiceForDay(subscription, day, now), card, now);
+    }
+
+    private BillingResult chargeByJob(User user, Subscription subscription, Invoice invoice,
+                                      Optional<PaymentMethod> card, Instant now) {
+        if (card.isEmpty()) {
+            outboxService.send(user, OutboxType.PAYMENT_CARD_MISSING, "Add a card to keep your JulNow plan",
+                    "We could not renew the " + invoice.getPlanCode() + " plan because you have no card. "
+                            + payUntil(subscription));
+            return BillingResult.FAILED;
+        }
         ChargeResult result = charge(user, subscription, invoice, card.get(), now);
-        return result.failure() == null ? TrialEndResult.CHARGED : TrialEndResult.FAILED;
+        return result.failure() == null ? BillingResult.CHARGED : BillingResult.FAILED;
+    }
+
+    // An open invoice with another plan or amount is closed, the owner can have it on the screen
+    private Invoice invoiceForDay(Subscription subscription, int day, Instant now) {
+        Plan plan = planMapper.findByCode(subscription.renewalPlanCode()).orElseThrow();
+        Invoice invoice = openInvoice(subscription);
+        if (invoice.getId() != null && !invoice.isFor(plan)) {
+            invoice.markFailed();
+            invoiceMapper.update(invoice);
+            invoice = Invoice.pending(subscription.getId());
+        }
+        invoice.markDayDone(day);
+        saveOpenInvoice(invoice, plan, subscription.nextPeriodStart(now));
+        return invoice;
+    }
+
+    private BillingResult expire(User user, Subscription subscription) {
+        invoiceMapper.findPendingForUpdate(subscription.getId()).ifPresent(invoice -> {
+            invoice.markFailed();
+            invoiceMapper.update(invoice);
+        });
+        subscriptionMapper.expire(subscription.getId());
+        if (user.getStatus() == UserStatus.ACTIVE) {
+            outboxService.send(user, OutboxType.PLAN_EXPIRED, "Your JulNow plan has ended",
+                    "Your " + subscription.getPlanCode() + " plan has ended and your listings are paused. "
+                            + "Your bookings stay. Pay for a plan to put the listings online again.");
+        }
+        return BillingResult.EXPIRED;
     }
 
     @Override
@@ -167,8 +234,12 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .orElseGet(() -> Invoice.pending(subscription.getId()));
     }
 
-    private void saveOpenInvoice(Invoice invoice, String planCode, Instant periodStart) {
-        invoice.setPlan(planMapper.findByCode(planCode).orElseThrow());
+    private Plan currentPlan(Subscription subscription) {
+        return planMapper.findByCode(subscription.getPlanCode()).orElseThrow();
+    }
+
+    private void saveOpenInvoice(Invoice invoice, Plan plan, Instant periodStart) {
+        invoice.setPlan(plan);
         invoice.setPeriod(periodStart);
         if (invoice.getId() == null) {
             invoiceMapper.insert(invoice);
@@ -182,7 +253,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                                 Instant now) {
         ChargeResult result = paymentGateway.charge(method, invoice.getAmount());
         paymentMapper.insert(Payment.of(invoice, method, result));
-        sendEmail(user, invoice, method, result);
+        sendEmail(user, subscription, invoice, method, result, now);
         if (result.failure() != null) {
             return result;
         }
@@ -196,7 +267,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         return result;
     }
 
-    private void sendEmail(User user, Invoice invoice, PaymentMethod method, ChargeResult result) {
+    private void sendEmail(User user, Subscription subscription, Invoice invoice, PaymentMethod method,
+                           ChargeResult result, Instant now) {
         String text = "$" + invoice.getAmount() + " for the " + invoice.getPlanCode() + " plan with "
                 + method.getBrand() + " ending in " + method.getLast4() + ".";
         if (result.failure() == null) {
@@ -204,8 +276,13 @@ public class InvoiceServiceImpl implements InvoiceService {
         } else {
             outboxService.send(user, OutboxType.PAYMENT_FAILED, "Your JulNow payment failed",
                     "We could not charge " + text + " " + result.failure().getDetail()
-                            + ". Please try again or use another card.");
+                            + ". Please try again or use another card."
+                            + (subscription.isInGrace(now) ? " " + payUntil(subscription) : ""));
         }
+    }
+
+    private static String payUntil(Subscription subscription) {
+        return "Pay before " + EMAIL_TIME.format(subscription.getGraceUntil()) + " to keep your listings online.";
     }
 
     // Postgres keeps microseconds, the answer must have the saved time

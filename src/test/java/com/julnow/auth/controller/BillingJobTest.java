@@ -3,13 +3,14 @@ package com.julnow.auth.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,95 +20,18 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
-import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
 import com.julnow.auth.TestUsers;
-import com.julnow.auth.client.ListingClient;
-import com.julnow.auth.model.subscription.TrialEndResult;
-import com.julnow.auth.service.service.BillingService;
-import com.julnow.auth.service.service.InvoiceService;
-import com.julnow.auth.service.service.OtpSender;
+import com.julnow.auth.client.ListingCallResult;
+import com.julnow.auth.model.subscription.BillingResult;
 
-// The end of a trial against the local Postgres, nothing is rolled back by the test.
-// The laptop has real demo owners. The whole job only runs with the clock a few minutes later, so their trials
-// are not touched. The 14 days are tested with endTrial for one owner
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-class BillingJobTest {
-
-    private static final String GOOD = "4242";
-    private static final String DECLINED = "0002";
-
-    @TestConfiguration
-    static class ClockTestConfig {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock();
-        }
-    }
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private BillingService billingService;
-
-    @MockitoSpyBean
-    private InvoiceService invoiceService;
-
-    @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    private MutableClock clock;
-
-    @MockitoBean
-    private ListingClient listingClient;
-
-    @MockitoBean
-    private OtpSender otpSender;
-
-    private long ownerId;
-
-    @BeforeEach
-    void setUp() {
-        TestUsers.deleteAll(jdbc);
-        clock.reset();
-        when(listingClient.pause(anyLong())).thenReturn(true);
-        when(listingClient.reinstate(anyLong())).thenReturn(true);
-        ownerId = TestUsers.insert(jdbc, "Sok Dara", "OWNER");
-        TestUsers.addSubscription(jdbc, ownerId, "TRIAL", "TRIALING");
-        endTrialAt(ownerId, clock.instant().plus(1, ChronoUnit.MINUTES));
-    }
-
-    @AfterEach
-    void tearDown() {
-        TestUsers.deleteAll(jdbc);
-    }
+// The end of a trial
+class BillingJobTest extends BillingTestBase {
 
     @Test
     void runningTrialIsNotTouched() {
@@ -149,10 +73,10 @@ class BillingJobTest {
     void fourteenDaysLater() {
         endTrialAt(ownerId, clock.instant().plus(14, ChronoUnit.DAYS));
         clock.plus(Duration.ofDays(14).minusMillis(1));
-        assertEquals(TrialEndResult.SKIPPED, invoiceService.endTrial(ownerId));
+        assertEquals(BillingResult.SKIPPED, invoiceService.billOwner(ownerId));
         clock.plus(Duration.ofMillis(1));
-        assertEquals(TrialEndResult.EXPIRED, invoiceService.endTrial(ownerId));
-        assertEquals(TrialEndResult.SKIPPED, invoiceService.endTrial(ownerId));
+        assertEquals(BillingResult.EXPIRED, invoiceService.billOwner(ownerId));
+        assertEquals(BillingResult.SKIPPED, invoiceService.billOwner(ownerId));
     }
 
     @Test
@@ -175,75 +99,70 @@ class BillingJobTest {
     void twoRunsAtTheSameTimeChargeOnce() throws Exception {
         addCard(ownerId, GOOD);
         clock.plus(Duration.ofMinutes(2));
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            List<Future<TrialEndResult>> runs = List.of(pool.submit(() -> endTrialAfter(start)),
-                    pool.submit(() -> endTrialAfter(start)));
-            start.countDown();
-            List<TrialEndResult> results = List.of(runs.get(0).get(), runs.get(1).get());
-            assertTrue(results.contains(TrialEndResult.CHARGED) && results.contains(TrialEndResult.SKIPPED));
-        } finally {
-            pool.shutdownNow();
-        }
+        List<BillingResult> results = new ArrayList<>();
+        results.add(duringTheJob(() -> invoiceService.billOwner(ownerId), results));
+        assertTrue(results.contains(BillingResult.CHARGED) && results.contains(BillingResult.SKIPPED));
         assertEquals(1, payments().size());
     }
 
-    // The owner presses Pay while the job runs. Who comes second sees the paid invoice
+    // The owner presses Pay while the job runs. Who comes second sees the closed or paid invoice
     @Test
     void payDuringTheJobChargesOnce() throws Exception {
         long card = addCard(ownerId, GOOD);
         long invoice = invoiceService.checkout(ownerId, "PRO").id();
         clock.plus(Duration.ofMinutes(2));
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            Future<TrialEndResult> job = pool.submit(() -> endTrialAfter(start));
-            Future<Integer> pay = pool.submit(() -> {
-                start.await();
-                return pay(invoice, card).andReturn().getResponse().getStatus();
-            });
-            start.countDown();
-            boolean jobCharged = job.get() == TrialEndResult.CHARGED;
-            assertEquals(jobCharged ? 409 : 200, pay.get());
-            assertEquals(jobCharged ? "STARTER" : "PRO", subscription(ownerId).get("plan_code"));
-        } finally {
-            pool.shutdownNow();
-        }
+        List<BillingResult> job = new ArrayList<>();
+        int pay = duringTheJob(() -> pay(invoice, card).andReturn().getResponse().getStatus(), job);
+
+        boolean jobCharged = job.getFirst() == BillingResult.CHARGED;
+        assertEquals(jobCharged ? 409 : 200, pay);
+        assertEquals(jobCharged ? "STARTER" : "PRO", subscription(ownerId).get("plan_code"));
         assertEquals("ACTIVE", statusOf(ownerId));
         assertEquals(1, payments().size());
     }
 
-    // The late rules come with S2, here the card is only not charged again
+    // The same late rules as a paid plan. The plan stays TRIAL until it is paid
     @Test
-    void failedChargeIsTriedOnce() throws Exception {
+    void failedTrialChargeIsLateForThreeDays() throws Exception {
         addCard(ownerId, DECLINED);
-        Map<String, Object> before = subscription(ownerId);
         clock.plus(Duration.ofMinutes(2));
-        billingService.run();
-        clock.plus(Duration.ofMinutes(1));
+        Instant firstDay = clock.instant();
         billingService.run();
 
-        assertEquals(before, subscription(ownerId));
-        assertEquals(1, payments().size());
+        assertEquals("PAST_DUE", statusOf(ownerId));
+        assertEquals("TRIAL", subscription(ownerId).get("plan_code"));
+        assertEquals("STARTER", invoice().get("plan_code"));
         assertEquals("CARD_DECLINED", payments().getFirst().get("failure_code"));
-        assertEquals("PENDING", invoice().get("status"));
         verify(listingClient, never()).pause(ownerId);
 
-        // The owner can still pay it with another card
+        clock.plus(Duration.ofHours(5));
         long card = addCard(ownerId, GOOD);
         pay(((Number) invoice().get("id")).longValue(), card).andExpect(status().isOk());
-        assertEquals("ACTIVE", statusOf(ownerId));
+        assertEquals("STARTER", subscription(ownerId).get("plan_code"));
+        assertEquals(firstDay.plus(30, ChronoUnit.DAYS), endOf(subscription(ownerId)));
+    }
+
+    // Left from before the late rules: charged once, but still TRIALING
+    @Test
+    void oldFailedTrialGetsTheLateRules() {
+        addCard(ownerId, DECLINED);
+        long invoice = invoiceService.checkout(ownerId, "STARTER").id();
+        jdbc.update("update invoices set attempt_count = 1 where id = ?", invoice);
+        clock.plus(Duration.ofMinutes(2));
+        assertEquals(BillingResult.FAILED, invoiceService.billOwner(ownerId));
+        assertEquals("PAST_DUE", statusOf(ownerId));
+        assertEquals(1, invoice().get("attempt_count"));
     }
 
     @Test
-    void openProInvoiceIsChargedAsStarter() throws Exception {
+    void openProInvoiceIsChargedAsStarter() {
         addCard(ownerId, GOOD);
         invoiceService.checkout(ownerId, "PRO");
         clock.plus(Duration.ofMinutes(2));
         billingService.run();
         assertEquals("STARTER", subscription(ownerId).get("plan_code"));
-        assertEquals(1, invoices());
+        // The PRO invoice is closed, the payment is on a new one
+        assertEquals(2, invoices());
         assertEquals(new BigDecimal("15.00"), payments().getFirst().get("amount"));
     }
 
@@ -260,29 +179,46 @@ class BillingJobTest {
     @Test
     void oneBrokenOwnerDoesNotStopTheOthers() {
         long next = owner("Chan Vuthy");
-        doThrow(new IllegalStateException("broken")).when(invoiceService).endTrial(eq(ownerId));
+        doThrow(new IllegalStateException("broken")).when(invoiceService).billOwner(ownerId);
         clock.plus(Duration.ofMinutes(2));
         billingService.run();
         assertEquals("TRIALING", statusOf(ownerId));
         assertEquals("EXPIRED", statusOf(next));
     }
 
+    // Three calls without an answer are enough, one that failed for its owner is not counted
+    @Test
+    void stopsCallingWhenListingServiceIsDown() {
+        List<Long> owners = List.of(owner("A One"), owner("B Two"), owner("C Three"), owner("D Four"));
+        jdbc.update("update subscriptions set status = 'ACTIVE', current_period_end = ? where user_id in (?, ?, ?, ?)",
+                Timestamp.from(clock.instant().plus(9, ChronoUnit.DAYS)), owners.get(0), owners.get(1), owners.get(2),
+                owners.get(3));
+        when(listingClient.reinstate(anyLong())).thenReturn(ListingCallResult.NO_ANSWER);
+        assertEquals(3, billingService.run().listingCallsFailed());
+        verify(listingClient, times(3)).reinstate(anyLong());
+        verify(listingClient, never()).pause(anyLong());
+
+        when(listingClient.reinstate(anyLong())).thenReturn(ListingCallResult.FAILED);
+        billingService.run();
+        verify(listingClient).reinstate(owners.get(3));
+    }
+
     // listing-service was down, the next run sends the pause again
     @Test
     void failedPauseIsSentAgain() {
-        when(listingClient.pause(ownerId)).thenReturn(false);
+        when(listingClient.pause(ownerId)).thenReturn(ListingCallResult.FAILED);
         clock.plus(Duration.ofMinutes(2));
         assertEquals(1, billingService.run().listingCallsFailed());
         assertEquals("EXPIRED", statusOf(ownerId));
 
-        when(listingClient.pause(ownerId)).thenReturn(true);
+        when(listingClient.pause(ownerId)).thenReturn(ListingCallResult.OK);
         assertEquals(0, billingService.run().listingCallsFailed());
     }
 
     @Test
     void payAfterTheEndReinstatesAndAFailedPayDoesNot() throws Exception {
         clock.plus(Duration.ofMinutes(2));
-        invoiceService.endTrial(ownerId);
+        invoiceService.billOwner(ownerId);
         long invoice = invoiceService.checkout(ownerId, "PRO").id();
 
         pay(invoice, addCard(ownerId, DECLINED)).andExpect(status().isPaymentRequired());
@@ -315,66 +251,5 @@ class BillingJobTest {
 
         jdbc.update("update users set status = 'SUSPENDED' where id = ?", finance);
         run(finance, "ADMIN", "PAYMENTS_MANAGE").andExpect(status().isUnauthorized());
-    }
-
-    private TrialEndResult endTrialAfter(CountDownLatch start) throws Exception {
-        start.await();
-        return invoiceService.endTrial(ownerId);
-    }
-
-    private ResultActions run(long userId, String role, String permission) throws Exception {
-        return mockMvc.perform(post("/api/admin/auth/billing/run").header("X-User-Id", String.valueOf(userId))
-                .header("X-User-Role", role).header("X-User-Permissions", permission));
-    }
-
-    private ResultActions pay(long invoice, long card) throws Exception {
-        return mockMvc.perform(post("/api/subscriptions/invoices/" + invoice + "/pay")
-                .header("X-User-Id", String.valueOf(ownerId)).header("X-User-Role", "OWNER")
-                .contentType(MediaType.APPLICATION_JSON).content("{\"paymentMethodId\":" + card + "}"));
-    }
-
-    private long owner(String name) {
-        long id = TestUsers.insert(jdbc, name, "OWNER");
-        TestUsers.addSubscription(jdbc, id, "TRIAL", "TRIALING");
-        endTrialAt(id, clock.instant().plus(1, ChronoUnit.MINUTES));
-        return id;
-    }
-
-    private void endTrialAt(long userId, Instant end) {
-        jdbc.update("update subscriptions set started_at = ?, current_period_end = ? where user_id = ?",
-                Timestamp.from(end.minus(14, ChronoUnit.DAYS)), Timestamp.from(end), userId);
-    }
-
-    private long addCard(long userId, String last4) {
-        jdbc.update("update payment_methods set is_default = false where user_id = ?", userId);
-        return jdbc.queryForObject("insert into payment_methods (user_id, brand, last4, is_default) "
-                + "values (?, 'VISA', ?, true) returning id", Long.class, userId, last4);
-    }
-
-    private Map<String, Object> subscription(long userId) {
-        return jdbc.queryForMap("select * from subscriptions where user_id = ?", userId);
-    }
-
-    private static Instant endOf(Map<String, Object> subscription) {
-        return ((Timestamp) subscription.get("current_period_end")).toInstant();
-    }
-
-    private String statusOf(long userId) {
-        return (String) subscription(userId).get("status");
-    }
-
-    private Map<String, Object> invoice() {
-        return jdbc.queryForMap("select i.* from invoices i join subscriptions s on s.id = i.subscription_id "
-                + "where s.user_id = ?", ownerId);
-    }
-
-    private int invoices() {
-        return jdbc.queryForObject("select count(*) from invoices i join subscriptions s on s.id = i.subscription_id "
-                + "where s.user_id = ?", Integer.class, ownerId);
-    }
-
-    private List<Map<String, Object>> payments() {
-        return jdbc.queryForList("select p.* from payments p join invoices i on i.id = p.invoice_id "
-                + "join subscriptions s on s.id = i.subscription_id where s.user_id = ? order by p.id", ownerId);
     }
 }

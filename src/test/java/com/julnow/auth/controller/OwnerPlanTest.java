@@ -118,7 +118,7 @@ class OwnerPlanTest {
 
     @Test
     void otherStatusesAndUnknownOwnersHaveNoLimit() throws Exception {
-        for (String status : new String[] {"PAST_DUE", "CANCELLED", "EXPIRED"}) {
+        for (String status : new String[] {"CANCELLED", "EXPIRED"}) {
             setSubscription("PRO", status, clock.instant().plus(5, ChronoUnit.DAYS));
             internalPlan(ownerId).andExpect(jsonPath("$.status").value(status))
                     .andExpect(jsonPath("$.listingLimit").value(0));

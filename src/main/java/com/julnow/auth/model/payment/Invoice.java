@@ -21,7 +21,7 @@ public class Invoice {
 
     private InvoiceStatus status;
 
-    // Charges of the billing job, not the ones of the owner
+    // Late days that the billing job has done (1 to 3). The taps of the owner don't count
     private int attemptCount;
 
     private LocalDate periodStart;
@@ -47,18 +47,27 @@ public class Invoice {
         amount = plan.getPriceMonthly();
     }
 
+    public boolean isFor(Plan plan) {
+        return planCode.equals(plan.getCode()) && amount.compareTo(plan.getPriceMonthly()) == 0;
+    }
+
     public void setPeriod(Instant start) {
         periodStart = LocalDate.ofInstant(start, ZoneOffset.UTC);
         periodEnd = LocalDate.ofInstant(start.plus(Subscription.PERIOD_DAYS, ChronoUnit.DAYS), ZoneOffset.UTC);
     }
 
-    public void countAttempt() {
-        attemptCount++;
+    public void markDayDone(int lateDay) {
+        attemptCount = lateDay + 1;
     }
 
     public void markPaid(Instant now) {
         status = InvoiceStatus.PAID;
         paidAt = now;
+    }
+
+    // Closed without a payment
+    public void markFailed() {
+        status = InvoiceStatus.FAILED;
     }
 
     public Long getId() {
