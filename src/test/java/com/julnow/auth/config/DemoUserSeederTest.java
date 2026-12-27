@@ -29,6 +29,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.julnow.auth.mapper.user.AdminRoleMapper;
 import com.julnow.auth.mapper.user.UserMapper;
 import com.julnow.auth.model.dto.request.payment.PaymentMethodRequest;
 import com.julnow.auth.model.subscription.BillingResult;
@@ -52,8 +53,17 @@ class DemoUserSeederTest {
     private static final String BILLING_EMAILS = "('owner.neang@example.com', 'owner.rithy@example.com', "
             + "'owner.sokun@example.com')";
 
+    private static final String TEAM_EMAILS = "('duon@example.com', 'ki@example.com', 'mean@example.com', "
+            + "'neak@example.com', 'pon@example.com', 'thol@example.com', 'tun@example.com', 'vy@example.com')";
+
+    private static final String ADMIN_EMAILS = "('admin.finance@example.com', 'admin.moderator@example.com', "
+            + "'admin.support@example.com')";
+
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private AdminRoleMapper adminRoleMapper;
 
     @Autowired
     private OwnerUpgradeService ownerUpgradeService;
@@ -78,8 +88,10 @@ class DemoUserSeederTest {
     // The laptop can have the demo users already, and other users with the ids used here
     @BeforeEach
     void removeDemoUsers() {
-        String ids = "(select id from users where id between 1001 and 1010 or id between 991 and 993 "
-                + "or email in " + DEMO_EMAILS + " or email in " + BILLING_EMAILS + ")";
+        String ids = "(select id from users where id between 1001 and 1030 or id between 991 and 993 "
+                + "or email in " + DEMO_EMAILS + " or email in " + BILLING_EMAILS + " or email in " + TEAM_EMAILS
+                + " or email in " + ADMIN_EMAILS
+                + " or username in ('admin.finance', 'admin.moderator', 'admin.support'))";
         jdbc.update("delete from audit_logs where admin_id in " + ids);
         jdbc.update("delete from payments where invoice_id in (select i.id from invoices i "
                 + "join subscriptions s on s.id = i.subscription_id where s.user_id in " + ids + ")");
@@ -87,8 +99,8 @@ class DemoUserSeederTest {
                 + "(select id from subscriptions where user_id in " + ids + ")");
         jdbc.update("delete from subscriptions where user_id in " + ids);
         jdbc.update("delete from users where id in " + ids);
-        seeder = new DemoUserSeeder(userMapper, ownerUpgradeService, paymentMethodService, invoiceService,
-                passwordEncoder, jdbc, PASSWORD);
+        seeder = new DemoUserSeeder(userMapper, adminRoleMapper, ownerUpgradeService, paymentMethodService,
+                invoiceService, passwordEncoder, jdbc, PASSWORD);
     }
 
     @Test
@@ -105,6 +117,78 @@ class DemoUserSeederTest {
         assertEquals(3, users.stream().filter(user -> "TENANT".equals(user.get("role"))).count());
         assertEquals("OWNER", roleOf(1001));
         assertEquals("OWNER", roleOf(1002));
+    }
+
+    @Test
+    void addsTheTeamTenantsAndAdminsOnce() {
+        addOtherAdmin("seeder.admin");
+
+        seeder.run(null);
+
+        List<Map<String, Object>> team = usersWithEmail(TEAM_EMAILS);
+        assertEquals(List.of("duon@example.com Duon Kimay (Demo)",
+                        "ki@example.com Ki Sreynith (Demo)",
+                        "mean@example.com Mean Seyha (Demo)",
+                        "neak@example.com Neak Pichvothanakpong (Demo)",
+                        "pon@example.com Pon Somnang (Demo)",
+                        "thol@example.com Thol Somengly (Demo)",
+                        "tun@example.com TUN Sopheak (Demo)",
+                        "vy@example.com Vy Sievyi (Demo)"),
+                team.stream().map(user -> user.get("email") + " " + user.get("full_name")).sorted().toList());
+        for (Map<String, Object> user : team) {
+            assertEquals("TENANT", user.get("role"));
+            assertDemoLogin(user);
+        }
+        List<Map<String, Object>> admins = usersWithEmail(ADMIN_EMAILS);
+        assertEquals(List.of("admin.finance FINANCE Finance Admin (Demo)",
+                        "admin.moderator MODERATOR Moderator Admin (Demo)",
+                        "admin.support SUPPORT Support Admin (Demo)"),
+                admins.stream().map(user -> user.get("username") + " " + user.get("admin_role_code") + " "
+                        + user.get("full_name")).sorted().toList());
+        for (Map<String, Object> user : admins) {
+            assertEquals("ADMIN", user.get("role"));
+            assertDemoLogin(user);
+        }
+
+        seeder.run(null);
+
+        assertEquals(team, usersWithEmail(TEAM_EMAILS));
+        assertEquals(admins, usersWithEmail(ADMIN_EMAILS));
+    }
+
+    // On a new database AdminSeeder must still create the Super Admin
+    @Test
+    void noDemoAdminBeforeTheFirstAdmin() {
+        jdbc.update("update users set role = 'TENANT', username = null, admin_role_code = null where role = 'ADMIN'");
+
+        seeder.run(null);
+        assertEquals(0, usersWithEmail(ADMIN_EMAILS).size());
+
+        new AdminSeeder(userMapper, adminRoleMapper, passwordEncoder, "seeder.super", "super@seeder.test", PASSWORD)
+                .run(null);
+        assertEquals("SUPER_ADMIN", jdbc.queryForObject(
+                "select admin_role_code from users where username = 'seeder.super'", String.class));
+
+        seeder.run(null);
+        assertEquals(3, usersWithEmail(ADMIN_EMAILS).size());
+    }
+
+    @Test
+    void takenUsernameOrEmailIsSkipped(CapturedOutput output) {
+        addOtherAdmin("Admin.Finance");
+        jdbc.update("insert into users (full_name, email, password_hash) "
+                + "values ('Real User', 'Admin.Support@example.com', 'hash'), ('Real Duon', 'Duon@example.com', 'hash')");
+        String query = "select * from users where username = 'Admin.Finance' "
+                + "or full_name in ('Real User', 'Real Duon') order by id";
+        List<Map<String, Object>> before = jdbc.queryForList(query);
+
+        seeder.run(null);
+
+        assertEquals(before, jdbc.queryForList(query));
+        assertEquals(List.of("admin.moderator"), jdbc.queryForList(
+                "select username from users where email in " + ADMIN_EMAILS, String.class));
+        assertEquals(7, usersWithEmail(TEAM_EMAILS).size());
+        assertTrue(output.getOut().contains("Username admin.finance is already taken"));
     }
 
     @Test
@@ -218,6 +302,7 @@ class DemoUserSeederTest {
     // A real user with a demo id, a demo email with another id, and a normal owner
     @Test
     void trialsOfOtherUsersAreNotChanged() {
+        moveSequenceAway();
         jdbc.update("insert into users (id, full_name, email, password_hash, role) overriding system value values "
                 + "(1001, 'Real User', 'real@seeder.test', 'hash', 'OWNER'), "
                 + "(1005, 'Vuthy', 'owner.vuthy@example.com', 'hash', 'OWNER'), "
@@ -267,6 +352,7 @@ class DemoUserSeederTest {
 
     @Test
     void ownerWithAnotherIdIsOnlyLogged(CapturedOutput output) {
+        moveSequenceAway();
         jdbc.update("insert into users (id, full_name, email, password_hash) overriding system value "
                 + "values (1005, 'Dara', 'Owner.Dara@example.com', 'hash')");
         Map<String, Object> before = jdbc.queryForMap("select * from users where id = 1005");
@@ -322,6 +408,27 @@ class DemoUserSeederTest {
         return jdbc.queryForList("select * from users where email in " + DEMO_EMAILS + " order by id");
     }
 
+    private List<Map<String, Object>> usersWithEmail(String emails) {
+        return jdbc.queryForList("select * from users where email in " + emails + " order by id");
+    }
+
+    // On a new database the seeder would reach the ids used in the test. Rolled back like the rest
+    private void moveSequenceAway() {
+        jdbc.execute("alter sequence users_id_seq restart with 900001");
+    }
+
+    // An admin that is not from the seeder
+    private void addOtherAdmin(String username) {
+        jdbc.update("insert into users (full_name, email, password_hash, role, username, admin_role_code) "
+                + "values ('Other Admin', 'other.admin@seeder.test', 'hash', 'ADMIN', ?, 'SUPPORT')", username);
+    }
+
+    private void assertDemoLogin(Map<String, Object> user) {
+        assertEquals("ACTIVE", user.get("status"));
+        assertEquals(true, user.get("email_verified"));
+        assertTrue(passwordEncoder.matches(PASSWORD, (String) user.get("password_hash")));
+    }
+
     private List<Map<String, Object>> demoSubscriptions() {
         return jdbc.queryForList("select * from subscriptions where user_id in (1001, 1002) order by user_id");
     }
@@ -344,6 +451,7 @@ class DemoUserSeederTest {
         new ApplicationContextRunner()
                 .withPropertyValues("spring.profiles.active=" + profiles, "julnow.demo.password=" + PASSWORD)
                 .withBean(UserMapper.class, () -> mock(UserMapper.class))
+                .withBean(AdminRoleMapper.class, () -> mock(AdminRoleMapper.class))
                 .withBean(OwnerUpgradeService.class, () -> mock(OwnerUpgradeService.class))
                 .withBean(PaymentMethodService.class, () -> mock(PaymentMethodService.class))
                 .withBean(InvoiceService.class, () -> mock(InvoiceService.class))

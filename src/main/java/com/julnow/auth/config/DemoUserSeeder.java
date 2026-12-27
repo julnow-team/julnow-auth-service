@@ -14,16 +14,19 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.julnow.auth.mapper.user.AdminRoleMapper;
 import com.julnow.auth.mapper.user.UserMapper;
 import com.julnow.auth.model.dto.request.payment.PaymentMethodRequest;
 import com.julnow.auth.model.subscription.Plan;
+import com.julnow.auth.model.user.AdminRole;
+import com.julnow.auth.model.user.Role;
 import com.julnow.auth.model.user.User;
 import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.service.service.InvoiceService;
 import com.julnow.auth.service.service.OwnerUpgradeService;
 import com.julnow.auth.service.service.PaymentMethodService;
 
-// Adds demo owners and tenants to the local database. Never runs on staging or prod
+// Adds demo owners, tenants and admins to the local database. Never runs on staging or prod
 @Component
 @Profile("dev & !staging & !prod")
 public class DemoUserSeeder implements ApplicationRunner {
@@ -49,9 +52,25 @@ public class DemoUserSeeder implements ApplicationRunner {
     private static final List<DemoTenant> TENANTS = List.of(
             new DemoTenant("សុភា (សាកល្បង)", "tenant.sophea@example.com"),
             new DemoTenant("Keo Bopha (Demo)", "tenant.bopha@example.com"),
-            new DemoTenant("John Smith (Demo)", "tenant.john@example.com"));
+            new DemoTenant("John Smith (Demo)", "tenant.john@example.com"),
+            // One for each team member
+            new DemoTenant("Duon Kimay (Demo)", "duon@example.com"),
+            new DemoTenant("Ki Sreynith (Demo)", "ki@example.com"),
+            new DemoTenant("Mean Seyha (Demo)", "mean@example.com"),
+            new DemoTenant("Neak Pichvothanakpong (Demo)", "neak@example.com"),
+            new DemoTenant("Pon Somnang (Demo)", "pon@example.com"),
+            new DemoTenant("Thol Somengly (Demo)", "thol@example.com"),
+            new DemoTenant("TUN Sopheak (Demo)", "tun@example.com"),
+            new DemoTenant("Vy Sievyi (Demo)", "vy@example.com"));
+
+    // One for each admin role, the Super Admin comes from AdminSeeder
+    private static final List<DemoAdmin> ADMINS = List.of(
+            new DemoAdmin("Finance Admin (Demo)", "admin.finance", "admin.finance@example.com", "FINANCE"),
+            new DemoAdmin("Moderator Admin (Demo)", "admin.moderator", "admin.moderator@example.com", "MODERATOR"),
+            new DemoAdmin("Support Admin (Demo)", "admin.support", "admin.support@example.com", "SUPPORT"));
 
     private final UserMapper userMapper;
+    private final AdminRoleMapper adminRoleMapper;
     private final OwnerUpgradeService ownerUpgradeService;
     private final PaymentMethodService paymentMethodService;
     private final InvoiceService invoiceService;
@@ -60,6 +79,7 @@ public class DemoUserSeeder implements ApplicationRunner {
     private final String password;
 
     public DemoUserSeeder(UserMapper userMapper,
+                          AdminRoleMapper adminRoleMapper,
                           OwnerUpgradeService ownerUpgradeService,
                           PaymentMethodService paymentMethodService,
                           InvoiceService invoiceService,
@@ -67,6 +87,7 @@ public class DemoUserSeeder implements ApplicationRunner {
                           JdbcTemplate jdbcTemplate,
                           @Value("${julnow.demo.password}") String password) {
         this.userMapper = userMapper;
+        this.adminRoleMapper = adminRoleMapper;
         this.ownerUpgradeService = ownerUpgradeService;
         this.paymentMethodService = paymentMethodService;
         this.invoiceService = invoiceService;
@@ -85,6 +106,7 @@ public class DemoUserSeeder implements ApplicationRunner {
         endPeriod(BECOMES_LATE, EMPTY_CARD);
         endGrace(EXPIRES);
         TENANTS.forEach(this::addTenant);
+        addAdmins();
     }
 
     private void addOwner(DemoOwner owner) {
@@ -205,6 +227,33 @@ public class DemoUserSeeder implements ApplicationRunner {
         log.info("Added the demo tenant {}", tenant.email());
     }
 
+    // AdminSeeder adds the Super Admin only when there is no admin, so never be the first one
+    private void addAdmins() {
+        if (userMapper.existsByRole(Role.ADMIN)) {
+            ADMINS.forEach(this::addAdmin);
+        } else {
+            log.info("No admin account yet, the demo admins are added at a later start");
+        }
+    }
+
+    private void addAdmin(DemoAdmin admin) {
+        if (userMapper.findByEmail(admin.email()).isPresent()) {
+            return;
+        }
+        if (userMapper.findByUsername(admin.username()).isPresent()) {
+            log.warn("Username {} is already taken, so {} was not added", admin.username(), admin.email());
+            return;
+        }
+        Optional<AdminRole> role = adminRoleMapper.findByCode(admin.roleCode());
+        if (role.isEmpty()) {
+            log.warn("Role {} is missing, so {} was not added", admin.roleCode(), admin.email());
+            return;
+        }
+        userMapper.insert(User.newAdmin(admin.fullName(), admin.username(), admin.email(),
+                passwordEncoder.encode(password), role.get()));
+        log.info("Added the demo admin {}", admin.email());
+    }
+
     // On a new database the normal ids would reach the fixed id one day. Never moves the sequence back
     private void moveSequencePast(long id) {
         jdbcTemplate.queryForList(
@@ -215,5 +264,8 @@ public class DemoUserSeeder implements ApplicationRunner {
     }
 
     private record DemoTenant(String fullName, String email) {
+    }
+
+    private record DemoAdmin(String fullName, String username, String email, String roleCode) {
     }
 }
