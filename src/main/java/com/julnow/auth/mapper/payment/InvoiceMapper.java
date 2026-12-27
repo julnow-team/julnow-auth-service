@@ -25,6 +25,12 @@ public interface InvoiceMapper {
     // At most one, see the unique index
     Optional<Invoice> findPendingForUpdate(Long subscriptionId);
 
+    // Without the lock, for the admin pages
+    Optional<Invoice> findPending(Long subscriptionId);
+
+    // The newest invoice that is not PENDING
+    Optional<Invoice> findLastClosed(Long subscriptionId);
+
     // Sets id and createdAt from the database
     void insert(Invoice invoice);
 

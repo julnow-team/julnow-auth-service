@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.subscription.AdminSubscriptionMapper">
+
+    <sql id="owners">
+        FROM subscriptions s
+        JOIN users u ON u.id = s.user_id AND u.status &lt;&gt; 'DELETED'
+    </sql>
+
+    <!-- i is the last invoice, for the billing rule of the users list. One default card at most -->
+    <sql id="subscriptions">
+        <include refid="owners"/>
+        JOIN plans p ON p.code = s.plan_code
+        <include refid="com.julnow.auth.mapper.user.AdminUserMapper.lastInvoice"/>
+        LEFT JOIN payment_methods m ON m.user_id = u.id AND m.is_default
+    </sql>
+
+    <!-- Shared by the list and the count, so the total always matches the items -->
+    <sql id="filtered">
+        <include refid="subscriptions"/>
+        <where>
+            <if test="filter.keyword != null">
+                AND (u.full_name ILIKE '%' || #{filter.keyword} || '%' OR u.email ILIKE '%' || #{filter.keyword} || '%')
+            </if>
+            <if test="filter.health != null and filter.health.name() == 'HEALTHY'">
+                AND s.status IN ('TRIALING', 'ACTIVE')
+            </if>
+            <if test="filter.health != null and filter.health.name() == 'NEEDS_ACTION'">
+                AND s.status IN ('PAST_DUE', 'EXPIRED')
+            </if>
+            <if test="filter.status != null">
+                AND s.status = #{filter.status}
+            </if>
+            <if test="filter.plan != null">
+                AND s.plan_code = #{filter.plan}
+            </if>
+            <if test="filter.billing != null">
+                AND <include refid="com.julnow.auth.mapper.user.AdminUserMapper.billing"/> = #{filter.billing}
+            </if>
+        </where>
+    </sql>
+
+    <sql id="columns">
+        s.id, u.id AS owner_id, u.full_name AS owner_name, u.email AS owner_email, u.status AS owner_status,
+        s.plan_code, s.status,
+        <include refid="com.julnow.auth.mapper.user.AdminUserMapper.billing"/> AS billing,
+        p.price_monthly AS price, s.started_at, s.current_period_end AS ends_at, s.grace_until,
+        s.cancel_at_period_end, m.brand AS card_brand, m.last4 AS card_last4
+    </sql>
+
+    <select id="findAll" resultType="com.julnow.auth.model.subscription.SubscriptionListItem">
+        SELECT <include refid="columns"/>
+        <include refid="filtered"/>
+        ORDER BY s.started_at DESC, s.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        <include refid="filtered"/>
+    </select>
+
+    <select id="findById" resultType="com.julnow.auth.model.subscription.SubscriptionListItem">
+        SELECT <include refid="columns"/>,
+               u.phone AS owner_phone, u.created_at AS member_since,
+               <include refid="com.julnow.auth.mapper.user.AdminUserMapper.trust"/> AS owner_trust
+        <include refid="subscriptions"/>
+        WHERE s.id = #{id}
+    </select>
+
+    <!-- o is the open invoice, at most one per subscription -->
+    <select id="countStats" resultType="com.julnow.auth.model.subscription.SubscriptionStats">
+        SELECT COUNT(*) AS "all",
+               COUNT(*) FILTER (WHERE s.status IN ('TRIALING', 'ACTIVE')) AS healthy,
+               COUNT(*) FILTER (WHERE s.status IN ('PAST_DUE', 'EXPIRED')) AS needs_action,
+               COUNT(*) FILTER (WHERE s.status = 'ACTIVE') AS active,
+               COUNT(*) FILTER (WHERE s.status = 'TRIALING') AS on_trial,
+               COUNT(*) FILTER (WHERE s.status = 'PAST_DUE') AS late,
+               COALESCE(SUM(o.amount) FILTER (WHERE s.status = 'PAST_DUE'), 0.00) AS amount_at_risk,
+               COUNT(*) FILTER (WHERE s.status = 'ACTIVE' AND NOT s.cancel_at_period_end
+                                  AND s.current_period_end &gt; #{now}
+                                  AND s.current_period_end &lt;= #{until}) AS renewals
+        <include refid="owners"/>
+        LEFT JOIN invoices o ON o.subscription_id = s.id AND o.status = 'PENDING'
+    </select>
+
+    <select id="sumPaidSince" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(i.amount), 0.00)
+        <include refid="owners"/>
+        JOIN invoices i ON i.subscription_id = s.id
+        WHERE i.status = 'PAID' AND i.paid_at &gt;= #{since}
+    </select>
+
+    <select id="countSubscribers" resultType="com.julnow.auth.model.subscription.PlanCount">
+        SELECT s.plan_code AS code, COUNT(*) AS count
+        <include refid="owners"/>
+        WHERE s.status IN ('TRIALING', 'ACTIVE', 'PAST_DUE')
+        GROUP BY s.plan_code
+    </select>
+
+    <!-- source keeps the order of rows saved in one transaction: invoice, its payment, the admin action -->
+    <select id="findEvents" resultType="com.julnow.auth.model.subscription.SubscriptionEvent">
+        SELECT type, at, amount, failure_code, invoice_id, source = 3 AS admin_action, admin_name, detail
+        FROM (SELECT 1 AS source, i.id, 'INVOICE_CREATED' AS type, i.created_at AS at, i.amount,
+                     CAST(NULL AS VARCHAR) AS failure_code, i.id AS invoice_id,
+                     CAST(NULL AS VARCHAR) AS admin_name, CAST(NULL AS TEXT) AS detail
+              FROM invoices i
+              WHERE i.subscription_id = #{subscriptionId}
+              UNION ALL
+              SELECT 2, p.id, 'PAYMENT_' || p.status, p.created_at, p.amount, p.failure_code, p.invoice_id,
+                     NULL, NULL
+              FROM payments p
+              JOIN invoices i ON i.id = p.invoice_id
+              WHERE i.subscription_id = #{subscriptionId}
+              UNION ALL
+              SELECT 3, a.id, a.action, a.created_at, NULL, NULL, NULL, u.full_name, a.detail
+              FROM audit_logs a
+              JOIN users u ON u.id = a.admin_id
+              WHERE a.target_type = 'SUBSCRIPTION' AND a.target_id = #{subscriptionId}) events
+        ORDER BY at DESC, source DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

@@ -46,6 +46,20 @@
         FOR UPDATE
     </select>
 
+    <select id="findPending" resultType="com.julnow.auth.model.payment.Invoice">
+        SELECT <include refid="columns"/>
+        FROM invoices i
+        WHERE i.subscription_id = #{subscriptionId} AND i.status = 'PENDING'
+    </select>
+
+    <select id="findLastClosed" resultType="com.julnow.auth.model.payment.Invoice">
+        SELECT <include refid="columns"/>
+        FROM invoices i
+        WHERE i.subscription_id = #{subscriptionId} AND i.status &lt;&gt; 'PENDING'
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT 1
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id,createdAt" keyColumn="id,created_at">
         INSERT INTO invoices (subscription_id, plan_code, amount, status, attempt_count, period_start, period_end)
         VALUES (#{subscriptionId}, #{planCode}, #{amount}, #{status}, #{attemptCount}, #{periodStart}, #{periodEnd})

@@ -81,13 +81,21 @@ class AdminUserListTest {
         assertEquals("VERIFIED", item.get("trust").asString());
         assertEquals("PAID", item.get("billing").asString());
         assertEquals("""
-                {"code":"PRO","name":"Pro","status":"ACTIVE","endsAt":"2026-12-31T00:00:00Z","graceUntil":null}""",
+                {"code":"PRO","name":"Pro","status":"ACTIVE","endsAt":"2026-12-31T00:00:00Z","graceUntil":null,"cancelAtPeriodEnd":false}""",
                 item.get("plan").toString());
 
         JsonNode tenant = json.get("items").get(1);
         assertTrue(tenant.get("plan").isNull());
         assertTrue(tenant.get("billing").isNull());
         assertTrue(tenant.get("phone").isNull());
+    }
+
+    @Test
+    void cancelledPlanIsMarked() throws Exception {
+        jdbc.update("update subscriptions set cancel_at_period_end = true where user_id = ?", owner);
+        mockMvc.perform(admin(get(LIST + "?q=t74x&role=OWNER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].plan.cancelAtPeriodEnd").value(true));
     }
 
     @Test

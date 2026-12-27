@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.julnow.auth.mapper.payment.AdminInvoiceMapper">
+
+    <sql id="invoices">
+        FROM invoices i
+        JOIN subscriptions s ON s.id = i.subscription_id
+        JOIN users u ON u.id = s.user_id AND u.status &lt;&gt; 'DELETED'
+    </sql>
+
+    <sql id="lastPayment">
+        LEFT JOIN LATERAL (SELECT status, failure_code, brand, last4
+                           FROM payments
+                           WHERE invoice_id = i.id
+                           ORDER BY id DESC
+                           LIMIT 1) l ON TRUE
+    </sql>
+
+    <!-- Shared by the list, the count and the stats -->
+    <sql id="filter">
+        <where>
+            <if test="filter.keyword != null">
+                AND (u.full_name ILIKE '%' || #{filter.keyword} || '%' OR u.email ILIKE '%' || #{filter.keyword} || '%'
+                <if test="filter.invoiceId != null">
+                    OR i.id = #{filter.invoiceId}
+                </if>
+                )
+            </if>
+            <if test="filter.status != null">
+                AND i.status = #{filter.status}
+            </if>
+            <if test="filter.plan != null">
+                AND i.plan_code = #{filter.plan}
+            </if>
+            <if test="filter.from != null">
+                AND i.created_at &gt;= #{filter.from}
+            </if>
+            <if test="filter.until != null">
+                AND i.created_at &lt; #{filter.until}
+            </if>
+        </where>
+    </sql>
+
+    <sql id="columns">
+        i.id, u.id AS owner_id, u.full_name AS owner_name, u.email AS owner_email, i.subscription_id,
+        i.plan_code, i.amount, i.status, i.attempt_count, i.period_start, i.period_end, i.created_at, i.paid_at,
+        l.status AS last_status, l.failure_code AS last_failure_code, l.brand AS last_brand, l.last4 AS last_last4
+    </sql>
+
+    <select id="findAll" resultType="com.julnow.auth.model.payment.InvoiceListItem">
+        SELECT <include refid="columns"/>
+        <include refid="invoices"/>
+        <include refid="lastPayment"/>
+        <include refid="filter"/>
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*)
+        <include refid="invoices"/>
+        <include refid="filter"/>
+    </select>
+
+    <select id="findById" resultType="com.julnow.auth.model.payment.InvoiceListItem">
+        SELECT <include refid="columns"/>
+        <include refid="invoices"/>
+        <include refid="lastPayment"/>
+        WHERE i.id = #{id}
+    </select>
+
+    <select id="countStats" resultType="com.julnow.auth.model.payment.InvoiceStats">
+        SELECT COALESCE(SUM(i.amount) FILTER (WHERE i.status = 'PAID'), 0.00) AS collected,
+               COUNT(*) FILTER (WHERE i.status = 'PAID') AS paid_count,
+               COUNT(*) FILTER (WHERE i.status = 'PENDING') AS pending_count,
+               COUNT(*) FILTER (WHERE i.status = 'FAILED') AS failed_count
+        <include refid="invoices"/>
+        <include refid="filter"/>
+    </select>
+
+</mapper>

@@ -26,7 +26,7 @@ public record AdminUserResponse(
     public static AdminUserResponse from(UserListItem user) {
         UserPlanResponse plan = user.getPlanCode() == null ? null
                 : new UserPlanResponse(user.getPlanCode(), user.getPlanName(), user.getPlanStatus(),
-                        user.getPlanEndsAt(), user.getPlanGraceUntil());
+                        user.getPlanEndsAt(), user.getPlanGraceUntil(), user.isPlanCancelAtPeriodEnd());
         return new AdminUserResponse(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(),
                 user.getAvatarUrl(), user.getRole(), user.getStatus(), user.getTrust(), plan, user.getBilling(),
                 user.getLastLoginAt(), user.getCreatedAt());
