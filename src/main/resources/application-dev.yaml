@@ -9,7 +9,7 @@ julnow:
   # Same default as listing-service. booking-service needs the env variable
   internal:
     secret: ${INTERNAL_API_SECRET:dev-only-internal-secret-for-local-use-0123456789}
-  # Demo owners and tenants (config/DemoUserSeeder)
+  # Demo owners, tenants and admins (config/DemoUserSeeder)
   demo:
     password: JulnowDemo2027
 

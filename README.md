@@ -18,7 +18,8 @@ In `dev` the OTP codes are written in the log, no email is sent.
 ## Demo users (dev only)
 
 With the `dev` profile, `config/DemoUserSeeder` adds these users when their email is not there yet.
-A user that is already there is never changed, only the trial of an owner starts again. Nobody here is a real person.
+A user that is already there is never changed, only the trial of an owner starts again. All accounts are only for
+testing. The team accounts have the name of a team member, with an `example.com` email.
 
 | Email | Role | Id |
 |---|---|---|
@@ -27,10 +28,25 @@ A user that is already there is never changed, only the trial of an owner starts
 | `tenant.sophea@example.com` | TENANT | next free id |
 | `tenant.bopha@example.com` | TENANT | next free id |
 | `tenant.john@example.com` | TENANT | next free id |
+| `duon@example.com` | TENANT | next free id |
+| `ki@example.com` | TENANT | next free id |
+| `mean@example.com` | TENANT | next free id |
+| `neak@example.com` | TENANT | next free id |
+| `pon@example.com` | TENANT | next free id |
+| `thol@example.com` | TENANT | next free id |
+| `tun@example.com` | TENANT | next free id |
+| `vy@example.com` | TENANT | next free id |
+| `admin.finance@example.com` | ADMIN (FINANCE) | next free id |
+| `admin.moderator@example.com` | ADMIN (MODERATOR) | next free id |
+| `admin.support@example.com` | ADMIN (SUPPORT) | next free id |
 
-Password for all of them: `JulnowDemo2027`. **Only for your own laptop**, never use it on a real server.
+Password for all of them: `julnow.demo.password` in `application-dev.yaml`. **Only for your own laptop**, never use it on a real server.
 
 - The emails are verified, so they can log in right away.
+- The admins can log in to the admin web with the email or the username (`admin.finance`, `admin.moderator`,
+  `admin.support`). They are added only when an admin exists already. On a new database AdminSeeder adds the Super
+  Admin first. If they are missing, start auth-service again.
+  If the username is already taken, the log shows a warning and that admin is not added.
 - Dara (1001) is on PRO, paid with a test card at the first start. Vuthy (1002) stays on the trial.
 - Every start of auth-service sets the trial of an owner to 14 days from now. Only when the id and the email are the
   ones above and the plan is still TRIAL with status TRIALING.
