@@ -65,6 +65,11 @@ public class Invoice {
         paidAt = now;
     }
 
+    // Closed after the job tried to charge it, the plan ended because it was not paid
+    public boolean isFailedLate() {
+        return status == InvoiceStatus.FAILED && attemptCount >= 1;
+    }
+
     // Closed without a payment
     public void markFailed() {
         status = InvoiceStatus.FAILED;

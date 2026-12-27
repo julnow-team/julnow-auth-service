@@ -36,6 +36,8 @@ public class UserListItem {
 
     private Instant planGraceUntil;
 
+    private boolean planCancelAtPeriodEnd;
+
     // Null when there is no invoice
     private BillingStatus billing;
 
@@ -96,6 +98,10 @@ public class UserListItem {
 
     public Instant getPlanGraceUntil() {
         return planGraceUntil;
+    }
+
+    public boolean isPlanCancelAtPeriodEnd() {
+        return planCancelAtPeriodEnd;
     }
 
     public BillingStatus getBilling() {

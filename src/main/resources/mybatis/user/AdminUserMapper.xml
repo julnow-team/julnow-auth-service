@@ -24,16 +24,20 @@
         END
     </sql>
 
-    <!-- At most one subscription per user, i is its last invoice -->
-    <sql id="users">
-        FROM users u
-        LEFT JOIN subscriptions s ON s.user_id = u.id
-        LEFT JOIN plans p ON p.code = s.plan_code
+    <sql id="lastInvoice">
         LEFT JOIN LATERAL (SELECT status
                            FROM invoices
                            WHERE subscription_id = s.id
                            ORDER BY created_at DESC, id DESC
                            LIMIT 1) i ON TRUE
+    </sql>
+
+    <!-- At most one subscription per user, i is its last invoice -->
+    <sql id="users">
+        FROM users u
+        LEFT JOIN subscriptions s ON s.user_id = u.id
+        LEFT JOIN plans p ON p.code = s.plan_code
+        <include refid="lastInvoice"/>
         WHERE u.status &lt;&gt; 'DELETED'
     </sql>
 
@@ -70,6 +74,7 @@
         <include refid="trust"/> AS trust,
         s.plan_code, p.name AS plan_name, s.status AS plan_status,
         s.current_period_end AS plan_ends_at, s.grace_until AS plan_grace_until,
+        s.cancel_at_period_end AS plan_cancel_at_period_end,
         <include refid="billing"/> AS billing,
         u.last_login_at, u.created_at
     </sql>

@@ -2,6 +2,9 @@ package com.julnow.auth.model.subscription;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+import com.julnow.auth.model.audit.AuditAction;
 
 // One row per owner. A payment moves the same row
 public class Subscription {
@@ -96,6 +99,25 @@ public class Subscription {
     // The plan the billing job charges. A trial never turns into PRO by itself
     public String renewalPlanCode() {
         return Plan.TRIAL.equals(planCode) ? Plan.STARTER : planCode;
+    }
+
+    // What an admin can do now, see the table in docs/api-contract.md "Admin actions".
+    // Nothing when the period or the grace is over and the billing job did not run yet
+    public List<AuditAction> allowedAdminActions(boolean ownerSuspended, boolean endedLate, Instant now) {
+        if (ownerSuspended) {
+            return List.of();
+        }
+        if (isRunning(now)) {
+            return cancelAtPeriodEnd ? List.of()
+                    : List.of(AuditAction.CHANGE_PLAN, AuditAction.CANCEL_SUBSCRIPTION);
+        }
+        if (isInGrace(now)) {
+            return List.of(AuditAction.RETRY_PAYMENT, AuditAction.EXTEND_GRACE);
+        }
+        if (status == SubscriptionStatus.EXPIRED && endedLate) {
+            return List.of(AuditAction.REACTIVATE_SUBSCRIPTION);
+        }
+        return List.of();
     }
 
     public void markLate(Instant now) {

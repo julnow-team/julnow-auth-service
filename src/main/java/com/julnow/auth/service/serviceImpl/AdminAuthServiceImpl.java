@@ -3,6 +3,7 @@ package com.julnow.auth.service.serviceImpl;
 import java.time.Clock;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +15,7 @@ import com.julnow.auth.model.dto.response.auth.admin.AdminResponse;
 import com.julnow.auth.model.dto.response.auth.login.MfaChallengeResponse;
 import com.julnow.auth.model.dto.response.auth.mfa.MfaResendResponse;
 import com.julnow.auth.model.dto.response.auth.mfa.MfaResponse;
+import com.julnow.auth.model.user.Permission;
 import com.julnow.auth.model.user.User;
 import com.julnow.auth.model.user.UserStatus;
 import com.julnow.auth.security.JwtService;
@@ -87,6 +89,14 @@ public class AdminAuthServiceImpl implements AdminAuthService {
                 .filter(found -> !found.isExpired(clock.instant()))
                 .orElseThrow(AdminAuthServiceImpl::notLoggedIn);
         return AdminResponse.from(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void checkPermission(Long userId, Permission permission) {
+        if (!currentAdmin(userId).permissions().contains(permission.name())) {
+            throw new AccessDeniedException(permission + " is needed");
+        }
     }
 
     private static ApiException notLoggedIn() {

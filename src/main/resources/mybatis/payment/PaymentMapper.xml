@@ -9,6 +9,15 @@
         ORDER BY id DESC
     </select>
 
+    <select id="findLastIdBySubscriptionId" resultType="long">
+        SELECT p.id
+        FROM payments p
+        JOIN invoices i ON i.id = p.invoice_id
+        WHERE i.subscription_id = #{subscriptionId}
+        ORDER BY p.id DESC
+        LIMIT 1
+    </select>
+
     <insert id="insert">
         INSERT INTO payments (invoice_id, amount, status, failure_code, brand, last4, reference)
         VALUES (#{invoiceId}, #{amount}, #{status}, #{failureCode,jdbcType=VARCHAR}, #{brand}, #{last4}, #{reference})

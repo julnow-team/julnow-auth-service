@@ -1,6 +1,7 @@
 package com.julnow.auth.mapper.payment;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
 
@@ -12,6 +13,9 @@ public interface PaymentMapper {
 
     // Newest first
     List<Payment> findByInvoiceId(Long invoiceId);
+
+    // The newest payment of all invoices of the subscription
+    Optional<Long> findLastIdBySubscriptionId(Long subscriptionId);
 
     void insert(Payment payment);
 }

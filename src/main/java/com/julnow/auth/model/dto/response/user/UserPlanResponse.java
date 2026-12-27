@@ -9,5 +9,6 @@ public record UserPlanResponse(
         String name,
         SubscriptionStatus status,
         Instant endsAt,
-        Instant graceUntil) {
+        Instant graceUntil,
+        boolean cancelAtPeriodEnd) {
 }
